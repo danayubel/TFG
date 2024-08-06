@@ -1,4 +1,4 @@
-ackage main
+package main
 
 import (
 	"encoding/json"
@@ -56,11 +56,11 @@ func (s *SmartContract) SetTransaction(ctx contractapi.TransactionContextInterfa
 	if err != nil {
 		return fmt.Errorf("Failed to get receiver balance: %s", err.Error())
 	}
+	var receiverBalance UserBalance
 	if receiverBalanceBytes == nil {
 		receiverBalance = UserBalance{Balance: 0}
 	} else {
 		// Unmarshal the balance
-		var receiverBalance UserBalance
 		err = json.Unmarshal(receiverBalanceBytes, &receiverBalance)
 		if err != nil {
 			return fmt.Errorf("Failed to unmarshal receiver balance: %s", err.Error())
@@ -181,4 +181,3 @@ func main() {
 		fmt.Printf("Error starting energy token chaincode: %s", err.Error())
 	}
 }
-
