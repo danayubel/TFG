@@ -7,7 +7,7 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/contractapi"
 )
 
-// SmartContract provides functions for control the energy
+// SmartContract provides functions for controlling the energy transactions
 type SmartContract struct {
 	contractapi.Contract
 }
@@ -33,28 +33,28 @@ func (s *SmartContract) SetTransaction(ctx contractapi.TransactionContextInterfa
 	// Fetch the balance of the sender
 	senderBalanceBytes, err := ctx.GetStub().GetState(sender)
 	if err != nil {
-		return fmt.Errorf("Failed to get sender balance: %s", err.Error())
+		return fmt.Errorf("failed to get sender balance: %w", err)
 	}
 	if senderBalanceBytes == nil {
-		return fmt.Errorf("Sender %s does not exist", sender)
+		return fmt.Errorf("sender %s does not exist", sender)
 	}
 
 	// Unmarshal the balance
 	var senderBalance UserBalance
 	err = json.Unmarshal(senderBalanceBytes, &senderBalance)
 	if err != nil {
-		return fmt.Errorf("Failed to unmarshal sender balance: %s", err.Error())
+		return fmt.Errorf("failed to unmarshal sender balance: %w", err)
 	}
 
 	// Check if sender has enough tokens
 	if senderBalance.Balance < tokens {
-		return fmt.Errorf("Sender %s does not have enough tokens", sender)
+		return fmt.Errorf("sender %s does not have enough tokens", sender)
 	}
 
 	// Fetch the balance of the receiver
 	receiverBalanceBytes, err := ctx.GetStub().GetState(receiver)
 	if err != nil {
-		return fmt.Errorf("Failed to get receiver balance: %s", err.Error())
+		return fmt.Errorf("failed to get receiver balance: %w", err)
 	}
 	var receiverBalance UserBalance
 	if receiverBalanceBytes == nil {
@@ -63,7 +63,7 @@ func (s *SmartContract) SetTransaction(ctx contractapi.TransactionContextInterfa
 		// Unmarshal the balance
 		err = json.Unmarshal(receiverBalanceBytes, &receiverBalance)
 		if err != nil {
-			return fmt.Errorf("Failed to unmarshal receiver balance: %s", err.Error())
+			return fmt.Errorf("failed to unmarshal receiver balance: %w", err)
 		}
 	}
 
@@ -74,21 +74,21 @@ func (s *SmartContract) SetTransaction(ctx contractapi.TransactionContextInterfa
 	// Marshal and put state for sender
 	senderBalanceBytes, err = json.Marshal(senderBalance)
 	if err != nil {
-		return fmt.Errorf("Failed to marshal sender balance: %s", err.Error())
+		return fmt.Errorf("failed to marshal sender balance: %w", err)
 	}
 	err = ctx.GetStub().PutState(sender, senderBalanceBytes)
 	if err != nil {
-		return fmt.Errorf("Failed to put state for sender: %s", err.Error())
+		return fmt.Errorf("failed to put state for sender: %w", err)
 	}
 
 	// Marshal and put state for receiver
 	receiverBalanceBytes, err = json.Marshal(receiverBalance)
 	if err != nil {
-		return fmt.Errorf("Failed to marshal receiver balance: %s", err.Error())
+		return fmt.Errorf("failed to marshal receiver balance: %w", err)
 	}
 	err = ctx.GetStub().PutState(receiver, receiverBalanceBytes)
 	if err != nil {
-		return fmt.Errorf("Failed to put state for receiver: %s", err.Error())
+		return fmt.Errorf("failed to put state for receiver: %w", err)
 	}
 
 	// Create the energy transaction
@@ -101,83 +101,16 @@ func (s *SmartContract) SetTransaction(ctx contractapi.TransactionContextInterfa
 
 	energyTransactionBytes, err := json.Marshal(energyTransaction)
 	if err != nil {
-		return fmt.Errorf("Failed to marshal energy transaction: %s", err.Error())
+		return fmt.Errorf("failed to marshal energy transaction: %w", err)
 	}
 
 	transactionID := ctx.GetStub().GetTxID()
 	err = ctx.GetStub().PutState(transactionID, energyTransactionBytes)
 	if err != nil {
-		return fmt.Errorf("Failed to put state for energy transaction: %s", err.Error())
+		return fmt.Errorf("failed to put state for energy transaction: %w", err)
 	}
 
 	return nil
 }
 
 // QueryTransaction returns the energy transaction details
-func (s *SmartContract) QueryTransaction(ctx contractapi.TransactionContextInterface, transactionID string) (*EnergyTransaction, error) {
-	transactionBytes, err := ctx.GetStub().GetState(transactionID)
-	if err != nil {
-		return nil, fmt.Errorf("Failed to read from world state. %s", err.Error())
-	}
-	if transactionBytes == nil {
-		return nil, fmt.Errorf("Transaction %s does not exist", transactionID)
-	}
-
-	var energyTransaction EnergyTransaction
-	err = json.Unmarshal(transactionBytes, &energyTransaction)
-	if err != nil {
-		return nil, fmt.Errorf("Failed to unmarshal transaction. %s", err.Error())
-	}
-
-	return &energyTransaction, nil
-}
-
-// InitUser initializes a user's balance
-func (s *SmartContract) InitUser(ctx contractapi.TransactionContextInterface, userID string, balance int) error {
-	userBalance := UserBalance{
-		Balance: balance,
-	}
-
-	userBalanceBytes, err := json.Marshal(userBalance)
-	if err != nil {
-		return fmt.Errorf("Failed to marshal user balance: %s", err.Error())
-	}
-
-	err = ctx.GetStub().PutState(userID, userBalanceBytes)
-	if err != nil {
-		return fmt.Errorf("Failed to put state for user: %s", err.Error())
-	}
-
-	return nil
-}
-
-// QueryUserBalance returns the balance of a user
-func (s *SmartContract) QueryUserBalance(ctx contractapi.TransactionContextInterface, userID string) (*UserBalance, error) {
-	userBalanceBytes, err := ctx.GetStub().GetState(userID)
-	if err != nil {
-		return nil, fmt.Errorf("Failed to read from world state. %s", err.Error())
-	}
-	if userBalanceBytes == nil {
-		return nil, fmt.Errorf("User %s does not exist", userID)
-	}
-
-	var userBalance UserBalance
-	err = json.Unmarshal(userBalanceBytes, &userBalance)
-	if err != nil {
-		return nil, fmt.Errorf("Failed to unmarshal user balance. %s", err.Error())
-	}
-
-	return &userBalance, nil
-}
-
-func main() {
-	chaincode, err := contractapi.NewChaincode(new(SmartContract))
-	if err != nil {
-		fmt.Printf("Error create energy token chaincode: %s", err.Error())
-		return
-	}
-
-	if err := chaincode.Start(); err != nil {
-		fmt.Printf("Error starting energy token chaincode: %s", err.Error())
-	}
-}
