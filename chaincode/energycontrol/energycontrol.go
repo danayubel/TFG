@@ -1,11 +1,10 @@
 package main
-package contractapi
 
 import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hyperledger/fabric-contract-api-go/v2/metadata"
+	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
 // SmartContract provides functions for controlling the energy transactions
