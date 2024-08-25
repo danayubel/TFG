@@ -4,7 +4,7 @@ module github.com/danayubel/TFG/tree/main/chaincode/energycontrol
 
 //module github.com/hyperledger/fabric-contract-api-go/contractapi/v2
 
-go 1.21
+go 1.22
 
 require (
 	github.com/go-openapi/jsonpointer v0.21.0 // indirect
