@@ -4,7 +4,7 @@ module github.com/danayubel/TFG/tree/main/chaincode/energycontrol
 
 //module github.com/hyperledger/fabric-contract-api-go/contractapi/v2
 
-go 1.22
+go 1.21
 
 require github.com/hyperledger/fabric-contract-api-go/v2 v2.0.0
 
