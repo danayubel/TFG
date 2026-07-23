@@ -1,0 +1,16 @@
+{
+  "name": "energy-marketplace-caliper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hyperledger Caliper performance benchmarks for the energy marketplace chaincode",
+  "scripts": {
+    "benchmark": "caliper launch manager --caliper-workspace ./ --caliper-networkconfig networkconfig.yaml --caliper-benchconfig benchconfig.yaml"
+  },
+  "devDependencies": {
+    "@hyperledger/caliper-cli": "0.6.0",
+    "@hyperledger/caliper-fabric": "0.6.0"
+  },
+  "dependencies": {
+    "fabric-network": "^2.2.20"
+  }
+}

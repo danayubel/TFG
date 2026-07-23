@@ -1,0 +1,240 @@
+networks:
+  fabric_net:
+    name: docker_fabric_net
+    driver: bridge
+
+services:
+  orderer1.etsi.com:
+    image: hyperledger/fabric-orderer:2.5.7
+    container_name: orderer1.etsi.com
+    hostname: orderer1.etsi.com
+    environment:
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/organizations/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/msp
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=7050
+      - ORDERER_GENERAL_GENESISMETHOD=file
+      - ORDERER_GENERAL_GENESISFILE=/artifacts/genesis.block
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/organizations/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/organizations/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/organizations/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/ca.crt]
+      - FABRIC_LOGGING_SPEC=INFO
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+    command: orderer
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - ../../network/artifacts:/artifacts
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["7050:7050"]
+    networks:
+      fabric_net:
+        aliases: [orderer1.etsi.com]
+  orderer2.etsi.com:
+    image: hyperledger/fabric-orderer:2.5.7
+    container_name: orderer2.etsi.com
+    hostname: orderer2.etsi.com
+    environment:
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/organizations/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/msp
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=8050
+      - ORDERER_GENERAL_GENESISMETHOD=file
+      - ORDERER_GENERAL_GENESISFILE=/artifacts/genesis.block
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/organizations/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/organizations/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/organizations/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/ca.crt]
+      - FABRIC_LOGGING_SPEC=INFO
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+    command: orderer
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - ../../network/artifacts:/artifacts
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["8050:8050"]
+    networks:
+      fabric_net:
+        aliases: [orderer2.etsi.com]
+    depends_on: [orderer1.etsi.com]
+  orderer3.etsi.com:
+    image: hyperledger/fabric-orderer:2.5.7
+    container_name: orderer3.etsi.com
+    hostname: orderer3.etsi.com
+    environment:
+      - ORDERER_GENERAL_LOCALMSPID=OrdererMSP
+      - ORDERER_GENERAL_LOCALMSPDIR=/organizations/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/msp
+      - ORDERER_GENERAL_LISTENADDRESS=0.0.0.0
+      - ORDERER_GENERAL_LISTENPORT=9050
+      - ORDERER_GENERAL_GENESISMETHOD=file
+      - ORDERER_GENERAL_GENESISFILE=/artifacts/genesis.block
+      - ORDERER_GENERAL_TLS_ENABLED=true
+      - ORDERER_GENERAL_TLS_PRIVATEKEY=/organizations/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/server.key
+      - ORDERER_GENERAL_TLS_CERTIFICATE=/organizations/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/server.crt
+      - ORDERER_GENERAL_TLS_ROOTCAS=[/organizations/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/ca.crt]
+      - FABRIC_LOGGING_SPEC=INFO
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+    command: orderer
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - ../../network/artifacts:/artifacts
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["9050:9050"]
+    networks:
+      fabric_net:
+        aliases: [orderer3.etsi.com]
+    depends_on: [orderer1.etsi.com]
+  couchdb_buyer:
+    image: hyperledger/fabric-couchdb:3.2.1
+    container_name: couchdb_buyer
+    hostname: couchdb_buyer
+    ports:
+      - "5984:5984"
+    networks:
+      fabric_net:
+        aliases:
+          - couchdb_buyer
+    profiles: ["couchdb"]
+  couchdb_seller:
+    image: hyperledger/fabric-couchdb:3.2.1
+    container_name: couchdb_seller
+    hostname: couchdb_seller
+    ports:
+      - "6984:5984"
+    networks:
+      fabric_net:
+        aliases:
+          - couchdb_seller
+    profiles: ["couchdb"]
+  couchdb_client:
+    image: hyperledger/fabric-couchdb:3.2.1
+    container_name: couchdb_client
+    hostname: couchdb_client
+    ports:
+      - "7984:5984"
+    networks:
+      fabric_net:
+        aliases:
+          - couchdb_client
+    profiles: ["couchdb"]
+  peer0.buyer.etsi.com:
+    image: hyperledger/fabric-peer:2.5.7
+    container_name: peer0.buyer.etsi.com
+    hostname: peer0.buyer.etsi.com
+    environment:
+      - CORE_VM_ENDPOINT=unix:///var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=docker_fabric_net
+      - CORE_PEER_ID=peer0.buyer.etsi.com
+      - CORE_PEER_ADDRESS=peer0.buyer.etsi.com:7051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:7051
+      - CORE_PEER_LOCALMSPID=BuyerMSP
+      - CORE_PEER_MSPCONFIGPATH=/organizations/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_TLS_CERT_FILE=/organizations/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/organizations/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/organizations/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt
+      - CORE_PEER_TLS_CLIENTROOTCAS_FILES=/organizations/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
+      - CORE_PEER_GOSSIP_BOOTSTRAP=
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.buyer.etsi.com:7051
+      - FABRIC_LOGGING_SPEC=INFO
+    command: ["bash","-lc","exec peer node start"]
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["7051:7051"]
+    networks:
+      fabric_net:
+        aliases: [peer0.buyer.etsi.com]
+    restart: unless-stopped
+  peer0.seller.etsi.com:
+    image: hyperledger/fabric-peer:2.5.7
+    container_name: peer0.seller.etsi.com
+    hostname: peer0.seller.etsi.com
+    environment:
+      - CORE_VM_ENDPOINT=unix:///var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=docker_fabric_net
+      - CORE_PEER_ID=peer0.seller.etsi.com
+      - CORE_PEER_ADDRESS=peer0.seller.etsi.com:8051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:8051
+      - CORE_PEER_LOCALMSPID=SellerMSP
+      - CORE_PEER_MSPCONFIGPATH=/organizations/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_TLS_CERT_FILE=/organizations/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/organizations/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/organizations/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt
+      - CORE_PEER_TLS_CLIENTROOTCAS_FILES=/organizations/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
+      - CORE_PEER_GOSSIP_BOOTSTRAP=
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.seller.etsi.com:8051
+      - FABRIC_LOGGING_SPEC=INFO
+    command: ["bash","-lc","exec peer node start"]
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["8051:8051"]
+    networks:
+      fabric_net:
+        aliases: [peer0.seller.etsi.com]
+    restart: unless-stopped
+  peer0.client.etsi.com:
+    image: hyperledger/fabric-peer:2.5.7
+    container_name: peer0.client.etsi.com
+    hostname: peer0.client.etsi.com
+    environment:
+      - CORE_VM_ENDPOINT=unix:///var/run/docker.sock
+      - CORE_VM_DOCKER_HOSTCONFIG_NETWORKMODE=docker_fabric_net
+      - CORE_PEER_ID=peer0.client.etsi.com
+      - CORE_PEER_ADDRESS=peer0.client.etsi.com:9051
+      - CORE_PEER_LISTENADDRESS=0.0.0.0:9051
+      - CORE_PEER_LOCALMSPID=ClientMSP
+      - CORE_PEER_MSPCONFIGPATH=/organizations/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/msp
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=
+      - FABRIC_CFG_PATH=/etc/hyperledger/fabric
+      - CORE_PEER_TLS_ENABLED=true
+      - CORE_PEER_TLS_CERT_FILE=/organizations/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/server.crt
+      - CORE_PEER_TLS_KEY_FILE=/organizations/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/server.key
+      - CORE_PEER_TLS_ROOTCERT_FILE=/organizations/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt
+      - CORE_PEER_TLS_CLIENTROOTCAS_FILES=/organizations/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
+      - CORE_PEER_GOSSIP_BOOTSTRAP=
+      - CORE_PEER_GOSSIP_EXTERNALENDPOINT=peer0.client.etsi.com:9051
+      - FABRIC_LOGGING_SPEC=INFO
+    command: ["bash","-lc","exec peer node start"]
+    volumes:
+      - ../../config/crypto-config:/organizations
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../../config:/etc/hyperledger/fabric:ro
+    ports: ["9051:9051"]
+    networks:
+      fabric_net:
+        aliases: [peer0.client.etsi.com]
+    restart: unless-stopped
+  tools:
+    image: hyperledger/fabric-tools:2.5
+    container_name: tools
+    hostname: tools
+    tty: true
+    working_dir: /workspace
+    environment:
+      - FABRIC_LOGGING_SPEC=INFO
+      - CORE_PEER_TLS_ENABLED=true
+      - FABRIC_CFG_PATH=/workspace/config
+    depends_on:
+      - peer0.buyer.etsi.com
+      - peer0.seller.etsi.com
+      - peer0.client.etsi.com
+    volumes:
+      - ../..:/workspace
+      - ../../config/crypto-config:/organizations
+      - ../../network/artifacts:/artifacts
+      - ../../config:/workspace/config:ro
+    networks:
+      fabric_net:
+        aliases: [tools]

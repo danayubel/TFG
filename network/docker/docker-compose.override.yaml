@@ -1,0 +1,16 @@
+services:
+  peer0.buyer.etsi.com:
+    command: ["bash","-lc","exec peer node start"]
+    environment:
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=
+  peer0.seller.etsi.com:
+    command: ["bash","-lc","exec peer node start"]
+    environment:
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=
+  peer0.client.etsi.com:
+    command: ["bash","-lc","exec peer node start"]
+    environment:
+      - CORE_LEDGER_STATE_STATEDATABASE=goleveldb
+      - CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS=

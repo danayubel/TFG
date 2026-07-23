@@ -1,0 +1,46 @@
+# Benchmark rounds for the energy marketplace chaincode. Rates are intentionally modest
+# (a 3-peer Raft network on a single dev machine, not a production cluster) - scale
+# test.workers.number and each round's rateControl.opts.tps up once this runs cleanly.
+test:
+  workers:
+    number: 2
+  rounds:
+    - label: register-accounts
+      description: Baseline write throughput - RegisterAccount, no shared/contended key.
+      txNumber: 40
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 5
+      workload:
+        module: workload/registerAccount.js
+
+    - label: create-offers
+      description: Write throughput - CreateOffer (includes the sourceRef / Guarantee of Origin field), no shared/contended key.
+      txNumber: 40
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 5
+      workload:
+        module: workload/createOffer.js
+
+    - label: buy-from-offer
+      description: Contended write throughput - BuyFromOffer against a small shared pool of offers (touches buyer + seller account balances every call).
+      txNumber: 60
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 5
+      workload:
+        module: workload/buyFromOffer.js
+
+    - label: list-open-offers
+      description: Read-only query throughput - ListOpenOffers. No secondary index (full key-prefix scan); run again after growing the offer count to see latency scale with ledger size.
+      txDuration: 20
+      rateControl:
+        type: fixed-rate
+        opts:
+          tps: 10
+      workload:
+        module: workload/listOpenOffers.js

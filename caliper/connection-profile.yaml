@@ -1,0 +1,78 @@
+# Shared connection profile (network topology only - no identities here, those live in
+# networkconfig.yaml per organization). Mirrors network/artifacts/connection.json /
+# app/server.js's fallback profile: localhost gRPC-TLS ports exposed by docker-compose,
+# absolute TLS CA paths so this resolves correctly no matter which directory Caliper is
+# invoked from.
+name: marketplace-network
+version: "1.0.0"
+
+client:
+  organization: BuyerMSP
+
+organizations:
+  BuyerMSP:
+    mspid: BuyerMSP
+    peers:
+      - peer0.buyer.etsi.com
+  SellerMSP:
+    mspid: SellerMSP
+    peers:
+      - peer0.seller.etsi.com
+  ClientMSP:
+    mspid: ClientMSP
+    peers:
+      - peer0.client.etsi.com
+
+orderers:
+  orderer1.etsi.com:
+    url: grpcs://localhost:7050
+    grpcOptions:
+      ssl-target-name-override: orderer1.etsi.com
+      hostnameOverride: orderer1.etsi.com
+      request-timeout: 120001
+    tlsCACerts:
+      path: /home/daniel/TFGv11/config/crypto-config/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
+
+peers:
+  peer0.buyer.etsi.com:
+    url: grpcs://localhost:7051
+    grpcOptions:
+      ssl-target-name-override: peer0.buyer.etsi.com
+      hostnameOverride: peer0.buyer.etsi.com
+    tlsCACerts:
+      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/msp/tlscacerts/tlsca.buyer.etsi.com-cert.pem
+  peer0.seller.etsi.com:
+    url: grpcs://localhost:8051
+    grpcOptions:
+      ssl-target-name-override: peer0.seller.etsi.com
+      hostnameOverride: peer0.seller.etsi.com
+    tlsCACerts:
+      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/msp/tlscacerts/tlsca.seller.etsi.com-cert.pem
+  peer0.client.etsi.com:
+    url: grpcs://localhost:9051
+    grpcOptions:
+      ssl-target-name-override: peer0.client.etsi.com
+      hostnameOverride: peer0.client.etsi.com
+    tlsCACerts:
+      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/msp/tlscacerts/tlsca.client.etsi.com-cert.pem
+
+channels:
+  marketplace:
+    orderers:
+      - orderer1.etsi.com
+    peers:
+      peer0.buyer.etsi.com:
+        endorsingPeer: true
+        chaincodeQuery: true
+        ledgerQuery: true
+        eventSource: true
+      peer0.seller.etsi.com:
+        endorsingPeer: true
+        chaincodeQuery: true
+        ledgerQuery: true
+        eventSource: true
+      peer0.client.etsi.com:
+        endorsingPeer: true
+        chaincodeQuery: true
+        ledgerQuery: true
+        eventSource: true

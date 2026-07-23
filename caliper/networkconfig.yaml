@@ -1,0 +1,53 @@
+# Caliper network configuration for the energy marketplace chaincode.
+#
+# Reuses the exact same Admin identities and gRPC/TLS endpoints app/server.js already
+# uses (see loadCCP()'s fallback profile) - localhost:PORT mappings exposed by the
+# docker-compose network, and the cryptogen-generated Admin identity per org. Discovery
+# is disabled on purpose: this is meant to run from the host, not from inside the
+# docker network, so Fabric service discovery would return unreachable container
+# hostnames instead of the localhost mappings below.
+name: energy-marketplace
+version: "2.0.0"
+
+caliper:
+  blockchain: fabric
+
+channels:
+  - channelName: marketplace
+    contracts:
+      - id: energy
+
+organizations:
+  - mspid: BuyerMSP
+    identities:
+      certificates:
+        - name: 'BuyerAdmin'
+          clientPrivateKey:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/keystore/priv_sk'
+          clientSignedCert:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/signcerts/Admin@buyer.etsi.com-cert.pem'
+    connectionProfile:
+      path: './connection-profile.yaml'
+      discover: false
+  - mspid: SellerMSP
+    identities:
+      certificates:
+        - name: 'SellerAdmin'
+          clientPrivateKey:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/keystore/priv_sk'
+          clientSignedCert:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/signcerts/Admin@seller.etsi.com-cert.pem'
+    connectionProfile:
+      path: './connection-profile.yaml'
+      discover: false
+  - mspid: ClientMSP
+    identities:
+      certificates:
+        - name: 'ClientAdmin'
+          clientPrivateKey:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/keystore/priv_sk'
+          clientSignedCert:
+            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/signcerts/Admin@client.etsi.com-cert.pem'
+    connectionProfile:
+      path: './connection-profile.yaml'
+      discover: false

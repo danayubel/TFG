@@ -1,0 +1,203 @@
+# Copyright IBM Corp. All Rights Reserved.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
+---
+################################################################################
+#
+#   ORGANIZATIONS
+#
+#   This section defines the organizational identities that can be referenced
+#   in the configuration profiles.
+#
+################################################################################
+Organizations:
+  - &OrdererOrg
+    Name: OrdererMSP
+    ID: OrdererMSP
+    MSPDir: crypto-config/ordererOrganizations/etsi.com/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('OrdererMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('OrdererMSP.member')" }
+      Admins:  { Type: Signature, Rule: "OR('OrdererMSP.admin')" }
+    OrdererEndpoints:
+      - orderer1.etsi.com:7050
+      - orderer2.etsi.com:8050
+      - orderer3.etsi.com:9050
+  - &BuyerOrg
+    Name: BuyerMSP
+    ID: BuyerMSP
+    MSPDir: crypto-config/peerOrganizations/buyer.etsi.com/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('BuyerMSP.admin','BuyerMSP.peer','BuyerMSP.client')" }
+      Writers: { Type: Signature, Rule: "OR('BuyerMSP.admin','BuyerMSP.client')" }
+      Admins:  { Type: Signature, Rule: "OR('BuyerMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('BuyerMSP.peer')" }
+    AnchorPeers:
+      - Host: peer0.buyer.etsi.com
+        Port: 7051
+  - &SellerOrg
+    Name: SellerMSP
+    ID: SellerMSP
+    MSPDir: crypto-config/peerOrganizations/seller.etsi.com/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('SellerMSP.admin','SellerMSP.peer','SellerMSP.client')" }
+      Writers: { Type: Signature, Rule: "OR('SellerMSP.admin','SellerMSP.client')" }
+      Admins:  { Type: Signature, Rule: "OR('SellerMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('SellerMSP.peer')" }
+    AnchorPeers:
+      - Host: peer0.seller.etsi.com
+        Port: 8051
+  - &ClientOrg
+    Name: ClientMSP
+    ID: ClientMSP
+    MSPDir: crypto-config/peerOrganizations/client.etsi.com/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('ClientMSP.admin','ClientMSP.peer','ClientMSP.client')" }
+      Writers: { Type: Signature, Rule: "OR('ClientMSP.admin','ClientMSP.client')" }
+      Admins:  { Type: Signature, Rule: "OR('ClientMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('ClientMSP.peer')" }
+    AnchorPeers:
+      - Host: peer0.client.etsi.com
+        Port: 9051
+
+################################################################################
+#
+#   CAPABILITIES
+#
+#   This section defines the capabilities of fabric network. This is a new
+#   concept as of v1.1.0 and should not be utilized in mixed networks with
+#   v1.0.x peers and orderers.  Capabilities define features which must be
+#   present in a fabric binary for that binary to safely participate in the
+#   fabric network.  For instance, if a new MSP type is added, newer binaries
+#   might recognize and validate the signatures from this type, while older
+#   binaries without this support would be unable to validate those
+#   transactions.  This could lead to different versions of the fabric binaries
+#   having different world states.  Instead, defining a capability for a channel
+#   informs those binaries without this capability that they must cease
+#   processing transactions until they have been upgraded.  For v1.0.x if any
+#   capabilities are defined (including a map with all capabilities turned off)
+#   then the v1.0.x peer will deliberately crash.
+#
+################################################################################
+Capabilities:
+  Channel: &ChannelCapabilities
+    V2_0: true
+  Orderer: &OrdererCapabilities
+    V2_0: true
+  Application: &ApplicationCapabilities
+    V2_5: true
+
+################################################################################
+#
+#   APPLICATION
+#
+#   This section defines the values to encode into a config transaction or
+#   genesis block for application-related parameters.
+#
+################################################################################
+Application: &ApplicationDefaults
+  Organizations: []
+  Policies:
+    Readers: { Type: ImplicitMeta, Rule: "ANY Readers" }
+    Writers: { Type: ImplicitMeta, Rule: "ANY Writers" }
+    Admins:  { Type: ImplicitMeta, Rule: "MAJORITY Admins" }
+    LifecycleEndorsement: { Type: ImplicitMeta, Rule: "MAJORITY Endorsement" }
+    Endorsement: { Type: ImplicitMeta, Rule: "MAJORITY Endorsement" }
+  Capabilities:
+    <<: *ApplicationCapabilities
+
+################################################################################
+#
+#   ORDERER
+#
+#   This section defines the values to encode into a config transaction or
+#   genesis block for orderer related parameters.
+#
+################################################################################
+Orderer: &OrdererDefaults
+  OrdererType: etcdraft
+  Addresses:
+    - orderer1.etsi.com:7050
+    - orderer2.etsi.com:8050
+    - orderer3.etsi.com:9050
+  EtcdRaft:
+    Consenters:
+      - Host: orderer1.etsi.com
+        Port: 7050
+        ClientTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/server.crt
+        ServerTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/server.crt
+      - Host: orderer2.etsi.com
+        Port: 8050
+        ClientTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/server.crt
+        ServerTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/server.crt
+      - Host: orderer3.etsi.com
+        Port: 9050
+        ClientTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/server.crt
+        ServerTLSCert: crypto-config/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/server.crt
+  BatchTimeout: 2s
+  BatchSize:
+    MaxMessageCount: 10
+    AbsoluteMaxBytes: 99 MB
+    PreferredMaxBytes: 2 MB
+  Policies:
+    Readers: { Type: ImplicitMeta, Rule: "ANY Readers" }
+    Writers: { Type: ImplicitMeta, Rule: "ANY Writers" }
+    Admins: { Type: ImplicitMeta, Rule: "MAJORITY Admins" }
+    BlockValidation: { Type: ImplicitMeta, Rule: "ANY Writers" }
+  Capabilities:
+    <<: *OrdererCapabilities
+
+################################################################################
+#
+#   CHANNEL
+#
+#   This section defines the values to encode into a config transaction or
+#   genesis block for channel related parameters.
+#
+################################################################################
+Channel: &ChannelDefaults
+  Policies:
+    Readers: { Type: ImplicitMeta, Rule: "ANY Readers" }
+    Writers: { Type: ImplicitMeta, Rule: "ANY Writers" }
+    Admins:  { Type: ImplicitMeta, Rule: "MAJORITY Admins" }
+  Capabilities:
+    <<: *ChannelCapabilities
+
+################################################################################
+#
+#   PROFILES
+#
+#   Different configuration profiles may be encoded here to be specified as
+#   parameters to the configtxgen tool. The profiles which specify consortiums
+#   are to be used for generating the orderer genesis block. With the correct
+#   consortium members defined in the orderer genesis block, channel creation
+#   requests may be generated with only the org member names and a consortium
+#   name.
+#
+################################################################################
+Profiles:
+  MarketplaceGenesis:
+    <<: *ChannelDefaults
+    Orderer:
+      <<: *OrdererDefaults
+      Organizations:
+        - *OrdererOrg
+    Consortiums:
+      SampleConsortium:
+        Organizations:
+          - *BuyerOrg
+          - *SellerOrg
+          - *ClientOrg
+  MarketplaceChannel:
+    <<: *ChannelDefaults
+    Consortium: SampleConsortium
+    Application:
+      <<: *ApplicationDefaults
+      Organizations:
+        - *BuyerOrg
+        - *SellerOrg
+        - *ClientOrg
+      Capabilities:
+        <<: *ApplicationCapabilities

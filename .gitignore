@@ -1,0 +1,21 @@
+# Material criptográfico real (claves privadas generadas por cryptogen) — NUNCA subir
+config/crypto-config/
+network/crypto-config
+
+# Binarios de la plataforma Fabric (se instalan con network/scripts/00_prereqs.sh)
+bin/
+
+# Artefactos generados por el despliegue (bloques de canal, paquetes de chaincode)
+network/artifacts/
+
+# Dependencias Node.js (se reinstalan con npm install; el vendor de Go SÍ se mantiene)
+node_modules/
+
+# Runtime / salidas generadas
+app/.app.pid
+caliper/report.html
+*.log
+
+# Editor / SO
+.vscode/
+.DS_Store

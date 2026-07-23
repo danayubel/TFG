@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Energy ETSI Marketplace</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%239C1C20'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#ffffff;
+      --panel:#ffffff;
+      --panel-alt:#f6f5f1;
+      --line:#dfddd4;
+      --fg:#1c1c1a;
+      --muted:#6b6a62;
+      --accent:#9c1c20;
+      --accent-hover:#7d1518;
+      --gold:#8a6d1f;
+      --blue:#2f5578;
+      --success:#2f7d4f;
+      --danger:#9c1c20;
+      --radius:4px;
+    }
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background:var(--bg);
+      color:var(--fg);
+      font-size:14px;
+      -webkit-font-smoothing:antialiased;
+    }
+    a{ color:inherit; }
+    .serif{ font-family:Georgia,"Times New Roman",serif; }
+
+    /* Layout */
+    .shell{ display:grid; grid-template-columns:220px 1fr; min-height:100%; }
+    aside{
+      background:var(--panel-alt);
+      border-right:1px solid var(--line);
+      padding:22px 16px;
+      position:sticky; top:0; height:100vh;
+      display:flex; flex-direction:column;
+    }
+    .brand{ padding:0 4px 18px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+    .brand h1{ font-family:Georgia,"Times New Roman",serif; font-size:17px; margin:0; font-weight:600; color:var(--fg); }
+    .brand .meta{ font-size:10.5px; color:var(--muted); margin-top:5px; text-transform:uppercase; letter-spacing:.5px; }
+
+    nav{ display:grid; gap:1px; }
+    .tab{
+      display:flex; align-items:center; gap:10px;
+      padding:8px 10px;
+      color:var(--muted); cursor:pointer;
+      border-left:2px solid transparent;
+      font-size:13px; font-weight:500;
+    }
+    .tab svg{ width:15px; height:15px; opacity:.7; flex:none; }
+    .tab:hover{ color:var(--fg); }
+    .tab.active{ color:var(--fg); border-left-color:var(--accent); font-weight:600; }
+
+    .sidebar-foot{ margin-top:auto; padding:14px 6px 0; font-size:10.5px; color:var(--muted); border-top:1px solid var(--line); }
+
+    header{
+      display:flex; align-items:center; justify-content:space-between; gap:16px;
+      padding:14px 22px; border-bottom:1px solid var(--line);
+      background:var(--panel);
+      position:sticky; top:0; z-index:5;
+    }
+    header .status-line{ font-size:12px; color:var(--muted); }
+    .logos{ display:flex; gap:20px; align-items:center; }
+    .logos img{ height:30px; width:auto; object-fit:contain; }
+    .actions{ display:flex; gap:8px; align-items:center; }
+
+    .wrap{ padding:22px; display:grid; gap:18px; max-width:1180px; }
+    .panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+    .panel h2{ font-size:12px; margin:0 0 14px 0; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; font-weight:600; }
+    .panel-inner{ background:var(--panel-alt); border:1px solid var(--line); border-radius:var(--radius); padding:16px; }
+
+    .grid2{ display:grid; gap:18px; grid-template-columns:1fr 1fr; }
+
+    .stat-strip{ display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; }
+    .stat{ padding:14px 16px; border-right:1px solid var(--line); }
+    .stat:last-child{ border-right:none; }
+    .stat-label{ font-size:11px; color:var(--muted); margin-bottom:6px; }
+    .stat-value{ font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .stat-tag{ margin-top:7px; }
+    .stat-row{ display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border:1px solid var(--line); border-radius:var(--radius); margin-top:10px; }
+
+    table{ width:100%; border-collapse:collapse; }
+    th, td{ text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+    th{ color:var(--muted); font-weight:600; text-transform:uppercase; font-size:10.5px; letter-spacing:.4px; }
+    tbody tr:hover{ background:var(--panel-alt); }
+    tbody tr:last-child td{ border-bottom:none; }
+
+    .badge{ font-size:11px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; font-weight:500; }
+    .badge::before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+    .badge.buyer{ color:#a15a2e; }
+    .badge.seller{ color:var(--gold); }
+    .badge.client{ color:var(--blue); }
+    .badge.green{ color:var(--success); }
+
+    .status{ font-size:11px; color:var(--muted); text-transform:capitalize; font-weight:500; }
+    .status.open{ color:var(--success); }
+    .status.filled{ color:var(--muted); }
+
+    .progress{ height:5px; background:var(--panel-alt); border:1px solid var(--line); border-radius:2px; overflow:hidden; }
+    .progress > i{ display:block; height:100%; background:var(--gold); width:0%; }
+
+    .row-actions{ display:flex; gap:6px; }
+    .muted{ color:var(--muted); font-size:12px; }
+    .right{ text-align:right; }
+    .hidden{ display:none !important; }
+
+    /* Buttons */
+    .btn{
+      appearance:none; -webkit-appearance:none;
+      padding:8px 14px; border-radius:var(--radius);
+      border:1px solid var(--line);
+      background:#fff; color:var(--fg);
+      font-family:inherit; font-size:13px; font-weight:500;
+      cursor:pointer; transition:background .12s, border-color .12s, opacity .12s;
+      line-height:1.3;
+    }
+    .btn:hover{ background:var(--panel-alt); border-color:#c7c4b7; }
+    .btn:disabled{ opacity:.5; cursor:not-allowed; }
+    .btn.primary{ background:var(--accent); border-color:var(--accent); color:#fff; }
+    .btn.primary:hover{ background:var(--accent-hover); border-color:var(--accent-hover); }
+    .btn.danger{ background:#fff; border:1px solid #d9bcba; color:var(--danger); }
+    .btn.danger:hover{ background:#fbf0ef; border-color:var(--danger); }
+    .btn.ghost{ background:transparent; border-color:transparent; color:var(--muted); }
+    .btn.ghost:hover{ color:var(--fg); }
+    .btn.small{ padding:6px 10px; font-size:12px; }
+
+    /* Modal */
+    .modal{ position:fixed; inset:0; display:none; place-items:center; background:rgba(28,28,26,.4); z-index:50; padding:16px; }
+    .modal .box{ width:520px; max-width:100%; background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+    .modal h3{ margin:0 0 16px; font-size:16px; font-weight:600; font-family:Georgia,"Times New Roman",serif; }
+    .form{ display:grid; gap:12px; }
+    .form .row{ display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+    .field-label{ display:block; margin:0 0 6px; font-size:12px; color:var(--muted); }
+    input, select{
+      width:100%; padding:9px 11px; border-radius:var(--radius);
+      border:1px solid var(--line); background:#fff; color:var(--fg);
+      font-family:inherit; font-size:13px;
+    }
+    input:focus, select:focus{ outline:none; border-color:var(--accent); }
+    input::placeholder{ color:#a19f92; }
+    input[readonly]{ color:var(--muted); background:var(--panel-alt); }
+
+    pre.output{
+      white-space:pre-wrap; word-break:break-word;
+      background:var(--panel-alt); color:var(--muted);
+      border:1px solid var(--line); padding:10px; border-radius:var(--radius);
+      min-height:80px; margin-top:8px; font-size:12px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .toast{
+      position:fixed; right:16px; bottom:16px;
+      background:#1c1c1a; border:1px solid #1c1c1a; color:#fff;
+      padding:11px 16px; border-radius:var(--radius); min-width:220px; max-width:360px;
+      box-shadow:0 4px 16px rgba(0,0,0,.18);
+      opacity:0; transform:translateY(6px); transition:.18s; font-size:13px;
+    }
+    .toast.show{ opacity:1; transform:translateY(0); }
+
+    .empty-row td{ color:var(--muted); text-align:center; padding:22px 8px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand">
+        <h1>Energy Marketplace</h1>
+        <div class="meta">ETSI &middot; canal marketplace</div>
+      </div>
+      <nav>
+        <div class="tab active" data-tab="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12h18M3 6h18M3 18h18" stroke-width="2"/></svg>Resumen</div>
+        <div class="tab" data-tab="offers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M4 12h10M4 17h7" stroke-width="2"/></svg>Ofertas</div>
+        <div class="tab" data-tab="demands"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 6h12v12H6z" stroke-width="2"/></svg>Demandas</div>
+        <div class="tab" data-tab="explorer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>Historial</div>
+      </nav>
+      <div class="sidebar-foot">Hyperledger Fabric 2.5 &middot; 3 orgs &middot; TLS</div>
+    </aside>
+    <main>
+      <header>
+        <div class="status-line">Red conectada</div>
+        <div class="logos">
+          <img src="https://etsi.us.es/sites/default/files/2023-05/Logo_ETSI_CMYK_positivo_8x.jpg" alt="ETSI" onerror="this.style.display='none'">
+          <img src="https://www.grupolarabida.org/wp-content/uploads/2020/10/Espana_UniversidaddeSevilla_US_51_.jpg" alt="Universidad de Sevilla" onerror="this.style.display='none'">
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-refresh">Actualizar</button>
+        </div>
+      </header>
+      <div class="wrap">
+        <!-- OVERVIEW -->
+        <section id="tab-overview" class="panel">
+          <h2>Resumen</h2>
+          <div class="stat-strip">
+            <div class="stat"><div class="stat-label">Buyer balance</div><div id="buyer-balance" class="stat-value">-</div><div class="stat-tag"><span class="badge buyer">buyer1</span></div></div>
+            <div class="stat"><div class="stat-label">Seller balance</div><div id="seller-balance" class="stat-value">-</div><div class="stat-tag"><span class="badge seller">seller1</span></div></div>
+            <div class="stat"><div class="stat-label">Client balance</div><div id="client-balance" class="stat-value">-</div><div class="stat-tag"><span class="badge client">client1</span></div></div>
+          </div>
+          <div class="stat-row"><div><div class="muted">Precio medio de mercado</div><div id="market-price" class="stat-value">€ 0.00/kWh</div></div><span class="muted">de ofertas abiertas</span></div>
+          <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn" id="btn-demo-accounts">Crear cuentas demo</button>
+            <button class="btn" id="btn-open-account-modal">Nuevo usuario</button>
+            <button class="btn primary" id="btn-open-offer-modal">Nueva oferta</button>
+            <button class="btn primary" id="btn-open-demand-modal">Nueva demanda</button>
+          </div>
+          <div class="panel-inner" style="margin-top:14px;">
+            <h2 style="margin-bottom:10px;">Cuentas</h2>
+            <table>
+              <thead><tr><th>ID</th><th>Rol</th><th>Balance</th><th class="right">Acciones</th></tr></thead>
+              <tbody id="tbl-accounts"><tr class="empty-row"><td colspan="4">Sin cuentas todavía. Usa "Nuevo usuario" para crear una.</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- OFFERS -->
+        <section id="tab-offers" class="panel hidden">
+          <h2>Ofertas</h2>
+          <div id="offers-supported" class="hidden">
+            <div style="display:flex; justify-content:flex-end; margin-bottom:10px;"><button class="btn primary" id="btn-open-offer-modal-2">Crear oferta</button></div>
+            <table>
+              <thead><tr><th>ID</th><th>Energía</th><th>Progreso</th><th>Precio</th><th>Vendedor</th><th>Estado</th><th class="right">Acciones</th></tr></thead>
+              <tbody id="tbl-offers"><tr class="empty-row"><td colspan="7">Cargando...</td></tr></tbody>
+            </table>
+          </div>
+          <div id="offers-degraded" class="hidden">
+            <div class="muted" style="margin-bottom:10px;">El chaincode no expone ListOpenOffers en este despliegue. Puedes crear y leer ofertas de forma puntual.</div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+              <button class="btn primary" id="btn-open-offer-modal-3">Crear oferta</button>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <input id="read-offer-id" placeholder="id de la oferta" style="width:200px" />
+                <button class="btn" id="btn-read-offer">Leer</button>
+              </div>
+            </div>
+            <pre id="read-offer-out" class="output"></pre>
+          </div>
+        </section>
+
+        <!-- DEMANDS -->
+        <section id="tab-demands" class="panel hidden">
+          <h2>Demandas</h2>
+          <div style="display:flex; justify-content:flex-end; margin-bottom:10px;"><button class="btn primary" id="btn-open-demand-modal-2">Crear demanda</button></div>
+          <table>
+            <thead><tr><th>ID</th><th>Energía</th><th>Progreso</th><th>Precio máx.</th><th>Solicitante</th><th>Estado</th><th class="right">Acciones</th></tr></thead>
+            <tbody id="tbl-demands"><tr class="empty-row"><td colspan="7">Cargando...</td></tr></tbody>
+          </table>
+        </section>
+
+        <!-- Explorer: audit trail (history) -->
+        <section id="tab-explorer" class="panel hidden">
+          <h2>Historial &amp; verificación</h2>
+          <div class="muted" style="margin-bottom:14px;">Consulta el histórico inmutable de una oferta o de un trade tal y como quedó registrado en el ledger.</div>
+          <div class="grid2">
+            <div>
+              <div class="field-label">Historial de oferta</div>
+              <div class="form" style="grid-template-columns:1fr auto; display:grid;">
+                <input id="ex-offerId" placeholder="offer id" />
+                <button class="btn" id="btn-offer-history" style="margin-top:10px;">Consultar</button>
+              </div>
+              <pre id="ex-offer-out" class="output"></pre>
+            </div>
+            <div>
+              <div class="field-label">Historial de trade</div>
+              <div class="form" style="grid-template-columns:1fr auto; display:grid;">
+                <input id="ex-tradeId" placeholder="trade id" />
+                <button class="btn" id="btn-trade-history" style="margin-top:10px;">Consultar</button>
+              </div>
+              <pre id="ex-trade-out" class="output"></pre>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Shared datalist for existing accounts -->
+  <datalist id="accounts-list"></datalist>
+
+  <!-- Account Modal -->
+  <div class="modal" id="modal-account">
+    <div class="box">
+      <h3>Nuevo usuario</h3>
+      <div class="form">
+        <div>
+          <label class="field-label">ID de cuenta</label>
+          <input id="account-id" placeholder="identificador único (p. ej. buyer2)" />
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-label">Rol</label>
+            <select id="account-role"><option value="buyer">buyer</option><option value="seller">seller</option><option value="client">client</option></select>
+          </div>
+          <div>
+            <label class="field-label">Balance inicial (€)</label>
+            <input id="account-balance" type="number" step="0.01" placeholder="p. ej. 100.00" value="0" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button class="btn" data-close="#modal-account">Cancelar</button>
+          <button class="btn primary" id="btn-create-account">Crear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offer Modal -->
+  <div class="modal" id="modal-offer">
+    <div class="box">
+      <h3>Crear oferta</h3>
+      <div class="form">
+        <div class="row">
+          <div>
+            <label class="field-label">ID de oferta</label>
+            <input id="offer-id" placeholder="id único" />
+          </div>
+          <div>
+            <label class="field-label">Vendedor</label>
+            <select id="offer-seller"></select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-label">Tipo de energía</label>
+            <select id="offer-energy"><option>photovoltaic</option><option>eolic</option><option>hydro</option><option>biomass</option></select>
+          </div>
+          <div>
+            <label class="field-label">Moneda</label>
+            <select id="offer-currency"><option>EUR</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-label">Cantidad (kWh)</label>
+            <input id="offer-kwh" type="number" placeholder="100" value="100" />
+          </div>
+          <div>
+            <label class="field-label">Precio (€/kWh)</label>
+            <input id="offer-price" type="number" placeholder="1.25" value="1.25" step="0.01" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Referencia de origen (opcional)</label>
+          <input id="offer-source" placeholder="ID de Garantía de Origen o de lectura de contador" />
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button class="btn" data-close="#modal-offer">Cancelar</button>
+          <button class="btn primary" id="btn-create-offer">Crear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Demand Modal -->
+  <div class="modal" id="modal-demand">
+    <div class="box">
+      <h3>Crear demanda</h3>
+      <div class="form">
+        <div class="row">
+          <div>
+            <label class="field-label">ID de demanda</label>
+            <input id="demand-id" placeholder="id único" />
+          </div>
+          <div>
+            <label class="field-label">Solicitante</label>
+            <select id="demand-requester"></select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-label">Tipo de energía</label>
+            <select id="demand-energy"><option>photovoltaic</option><option>eolic</option><option>hydro</option><option>biomass</option></select>
+          </div>
+          <div>
+            <label class="field-label">Moneda</label>
+            <select id="demand-currency"><option>EUR</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-label">Cantidad (kWh)</label>
+            <input id="demand-kwh" type="number" placeholder="80" value="80" />
+          </div>
+          <div>
+            <label class="field-label">Precio máx. (€/kWh)</label>
+            <input id="demand-maxprice" type="number" placeholder="1.50" value="1.50" step="0.01" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button class="btn" data-close="#modal-demand">Cancelar</button>
+          <button class="btn primary" id="btn-create-demand">Crear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Buy Modal -->
+  <div class="modal" id="modal-buy">
+    <div class="box">
+      <h3>Comprar energía</h3>
+      <div class="form">
+        <div class="row">
+          <div>
+            <label class="field-label">ID de oferta</label>
+            <input id="buy-offer-id" readonly />
+          </div>
+          <div>
+            <label class="field-label">Comprador</label>
+            <select id="buy-buyer"></select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Cantidad (kWh)</label>
+          <input id="buy-kwh" type="number" placeholder="10" value="10" />
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:4px;">
+          <button class="btn" data-close="#modal-buy">Cancelar</button>
+          <button class="btn primary" id="btn-do-buy">Comprar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+(function(){
+  const $ = s => document.querySelector(s);
+  const $$ = s => document.querySelectorAll(s);
+  function toast(msg, kind){ const t=$('#toast'); if(!t) return; t.textContent=String(msg); t.classList.add('show'); t.style.borderColor = kind==='err' ? '#c0392b' : '#1c1c1a'; t.style.color = kind==='err' ? '#ffb4ab' : '#fff'; setTimeout(()=>t.classList.remove('show'), 3000); }
+  window.addEventListener('error', (e)=>{ console.error(e.error||e.message); toast(`JS error: ${e.message||e.error}`,'err'); });
+  window.addEventListener('unhandledrejection', (e)=>{ console.error(e.reason); toast(`Promise error: ${e.reason}`,'err'); });
+
+  async function api(path, opts={}){ const r = await fetch(path, { headers:{'Content-Type':'application/json'}, ...opts }); if(!r.ok){ let txt=''; try{ txt=await r.text(); }catch{} throw new Error(txt||`${r.status}`); } return r.json(); }
+  const fmtEur = (cents)=> `€ ${(Number(cents||0)/100).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})}`;
+
+  // Traduce errores técnicos (Fabric/chaincode, a menudo repetidos 3 veces, uno por peer)
+  // a mensajes en español que expliquen a alguien sin conocimientos por qué falló la acción.
+  const ERROR_RULES = [
+    [/not allowed to sell/i, 'Esa cuenta es compradora (o no puede vender) y no puede crear ofertas.'],
+    [/not allowed to buy/i, 'Esa cuenta no tiene permiso para comprar (es una cuenta vendedora).'],
+    [/not allowed to demand/i, 'Esa cuenta no puede crear demandas (es una cuenta vendedora).'],
+    [/cannot buy from your own offer/i, 'No puedes comprar tu propia oferta.'],
+    [/cannot match your own offer with your own demand/i, 'No puedes emparejar tu propia oferta con tu propia demanda.'],
+    [/insufficient funds: need (\d+), have (\d+)/i, (m)=>`Saldo insuficiente: hacen falta ${fmtEur(m[1])} y la cuenta solo tiene ${fmtEur(m[2])}.`],
+    [/insufficient remaining kWh/i, 'No queda tanta energía disponible en esa oferta.'],
+    [/demand remaining kWh insufficient/i, 'Esa demanda ya no tiene tanta cantidad pendiente.'],
+    [/offer\/demand not open|offer not open|demand not open/i, 'Esa oferta o demanda ya no está abierta (fue cancelada o ya se completó).'],
+    [/offer (\S+) exists|demand (\S+) exists|account (\S+) exists/i, 'Ya existe algo con ese mismo ID. Prueba con otro.'],
+    [/offer (\S+) not found/i, (m)=>`No existe ninguna oferta con el ID "${m[1]}".`],
+    [/demand (\S+) not found/i, (m)=>`No existe ninguna demanda con el ID "${m[1]}".`],
+    [/account (\S+) not found/i, (m)=>`No existe ninguna cuenta con el ID "${m[1]}".`],
+    [/invalid energyType/i, 'Ese tipo de energía no es válido.'],
+    [/invalid currency/i, 'Esa moneda no es válida (por ahora solo se admite EUR).'],
+    [/amountKWh must be > 0/i, 'La cantidad de energía debe ser mayor que 0.'],
+    [/priceCentsPerKWh must be > 0|maxPriceCentsPerKWh must be > 0/i, 'El precio debe ser mayor que 0.'],
+    [/kWh must be > 0/i, 'La cantidad debe ser mayor que 0.'],
+    [/permission denied[^.]*/i, 'Esta cuenta no está autorizada para realizar esta acción concreta.'],
+    [/account has open offer/i, 'No se puede borrar: esta cuenta todavía tiene una oferta abierta.'],
+    [/account has open demand/i, 'No se puede borrar: esta cuenta todavía tiene una demanda abierta.'],
+    [/Invalid requester/i, 'Selecciona primero un solicitante válido.'],
+    [/offerId & buyerId required/i, 'Selecciona una oferta y un comprador antes de continuar.'],
+    [/offerId & sellerId required/i, 'Falta indicar el vendedor.'],
+    [/demandId required/i, 'Falta el ID de la demanda.'],
+    [/id required/i, 'Falta indicar un ID.'],
+  ];
+  function friendlyError(raw){
+    let msg = String(raw ?? '').trim();
+    // Las respuestas de nuestra API llegan como {"error":"..."} — desenvolver primero.
+    try { const j = JSON.parse(msg); if (j && typeof j.error === 'string') msg = j.error; } catch {}
+    // Fabric repite el mismo mensaje de error una vez por cada peer endorser; quedarnos con uno.
+    const perPeer = [...msg.matchAll(/message=([^\n]+)/g)];
+    if (perPeer.length){ msg = [...new Set(perPeer.map(m=>m[1].trim()))].join(' / '); }
+    msg = msg.replace(/^Error:\s*/i, '');
+    for (const [pattern, replacement] of ERROR_RULES){
+      const m = msg.match(pattern);
+      if (m) return typeof replacement === 'function' ? replacement(m) : replacement;
+    }
+    return msg || 'Ha ocurrido un error inesperado.';
+  }
+  const esc = (s)=> String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function getAccounts(){ try { return JSON.parse(localStorage.getItem('accounts')||'[]'); } catch { return []; } }
+
+  let CAPS={};
+  async function loadCapabilities(){
+    try{ CAPS = await api('/api/capabilities'); }catch{ CAPS={}; }
+  }
+
+  async function loadOffers(){
+    const tbl=$('#tbl-offers'); if(!tbl) return;
+    try{
+      const list = await api('/api/offers/open');
+      $('#offers-supported')?.classList.remove('hidden'); $('#offers-degraded')?.classList.add('hidden');
+      tbl.innerHTML='';
+      if(!list.length){ tbl.innerHTML = '<tr class="empty-row"><td colspan="7">No hay ofertas abiertas</td></tr>'; }
+      list.forEach(o=>{
+        const sold=(o.amountKWh-o.remainingKWh); const pct=o.amountKWh?Math.round((sold/o.amountKWh)*100):0;
+        const tr=document.createElement('tr');
+        const sourceLine = o.sourceRef ? `<div class="muted" title="Referencia de origen declarada por el vendedor">Origen: ${esc(o.sourceRef)}</div>` : '';
+        tr.innerHTML=`<td><b>${esc(o.id)}</b>${sourceLine}</td><td><span class="badge">${esc(o.energyType)}</span> <span class="muted">${esc(o.currency)}</span></td><td><div class="progress"><i style="width:${pct}%"></i></div><div class="muted">${sold}/${o.amountKWh} kWh</div></td><td>${fmtEur(o.priceCentsPerKWh)}/kWh</td><td>${esc(o.seller)}</td><td><span class="status ${esc(o.status)}">${esc(o.status)}</span></td><td class="right"><div class="row-actions"><button class="btn small" data-buy="${esc(o.id)}">Comprar</button><button class="btn small danger" data-del-offer="${esc(o.id)}">Eliminar</button></div></td>`;
+        tbl.appendChild(tr);
+      });
+      if(CAPS.deleteOffer===false){ tbl.querySelectorAll('[data-del-offer]').forEach(b=>b.style.display='none'); }
+      const avg = list.length ? (list.reduce((s,o)=>s+Number(o.priceCentsPerKWh||0),0)/list.length) : 0; $('#market-price') && ($('#market-price').textContent = `${fmtEur(avg)}/kWh`);
+    }catch{
+      $('#offers-supported')?.classList.add('hidden'); $('#offers-degraded')?.classList.remove('hidden');
+      $('#market-price') && ($('#market-price').textContent = '€ 0.00/kWh');
+    }
+  }
+
+  async function loadDemands(){
+    const tbl=$('#tbl-demands'); if(!tbl) return;
+    try{
+      const list = await api('/api/demands/open');
+      tbl.innerHTML='';
+      if(!list.length){ tbl.innerHTML = '<tr class="empty-row"><td colspan="7">No hay demandas abiertas</td></tr>'; }
+      list.forEach(d=>{
+        const total = Number(d.amountKWh ?? d.requestedKWh ?? 0);
+        const taken = total - Number(d.remainingKWh ?? total);
+        const pct = total ? Math.round((taken/total)*100) : 0;
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td><b>${esc(d.id)}</b></td><td><span class="badge">${esc(d.energyType)}</span> <span class="muted">${esc(d.currency)}</span></td><td><div class="progress"><i style="width:${pct}%"></i></div><div class="muted">${taken}/${total} kWh</div></td><td>${fmtEur(d.maxPriceCentsPerKWh)}/kWh</td><td>${esc(d.requester)}</td><td><span class="status ${esc(d.status)}">${esc(d.status)}</span></td><td class="right"><button class="btn small danger" data-del-demand="${esc(d.id)}">Eliminar</button></td>`;
+        tbl.appendChild(tr);
+      });
+      if(CAPS.deleteDemand===false){ tbl.querySelectorAll('[data-del-demand]').forEach(b=>b.style.display='none'); }
+    }catch{ tbl.innerHTML='<tr class="empty-row"><td colspan="7">Demandas no disponibles</td></tr>'; }
+  }
+
+  const DEFAULTS=[{id:'buyer1',role:'buyer'},{id:'seller1',role:'seller'},{id:'client1',role:'client'}];
+  async function ensureServerDefaults(){
+    for(const d of DEFAULTS){
+      try{ await api('/api/account',{ method:'POST', body: JSON.stringify({ id:d.id, role:d.role, balanceCents:0 })}); }catch{/* ignore duplicates */}
+    }
+  }
+
+  function ensureDefaultsLocal(){
+    if(!localStorage.getItem('accounts') || localStorage.getItem('accounts')==='[]'){
+      localStorage.setItem('accounts', JSON.stringify(DEFAULTS));
+    }
+  }
+  async function fetchAccountsWrap(){
+    try { const list = await api('/api/accounts'); if(Array.isArray(list) && list.length){ localStorage.setItem('accounts', JSON.stringify(list)); return list; } } catch{}
+    ensureDefaultsLocal(); return getAccounts();
+  }
+
+  async function renderAccounts(){
+    const list = await fetchAccountsWrap();
+    const tbody = $('#tbl-accounts'); if(!tbody) return;
+    tbody.innerHTML = '';
+    if(!list.length){ tbody.innerHTML = '<tr class="empty-row"><td colspan="4">Sin cuentas todavía</td></tr>'; return; }
+    for(const a of list){
+      let bal='-';
+      try{ const b=await api(`/api/balance/${encodeURIComponent(a.id)}`); bal = fmtEur(b.balanceCents??b??0); }catch{
+        if(DEFAULTS.some(d=>d.id===a.id)){
+          try{ await api('/api/account',{ method:'POST', body: JSON.stringify({ id:a.id, role:a.role, balanceCents:0 })}); const b2=await api(`/api/balance/${encodeURIComponent(a.id)}`); bal = fmtEur(b2.balanceCents??b2??0); }catch{}
+        }
+      }
+      const tr=document.createElement('tr'); tr.innerHTML = `<td>${esc(a.id)}</td><td><span class="badge ${esc(a.role)}">${esc(a.role)}</span></td><td>${bal}</td><td class="right"><button class="btn small danger" data-del="${esc(a.id)}">Eliminar</button></td>`; tbody.appendChild(tr);
+    }
+  }
+
+  // Roles que pueden realmente completar cada acción — se usa solo para avisar en la etiqueta,
+  // no se ocultan el resto de cuentas por si el usuario quiere verlas igualmente.
+  const ROLE_HINTS = {
+    '#offer-seller': r => r==='seller' || r==='client',
+    '#demand-requester': r => r==='buyer' || r==='client',
+    '#buy-buyer': r => r==='buyer' || r==='client',
+  };
+  function populateAccountDatalist(){
+    const list=getAccounts();
+    const dl=$('#accounts-list');
+    if(dl){ dl.innerHTML=list.map(a=>`<option value="${esc(a.id)}"></option>`).join(''); }
+    Object.keys(ROLE_HINTS).forEach(sel=>{
+      const el=$(sel); if(!el) return;
+      const prev=el.value;
+      const canDo = ROLE_HINTS[sel];
+      el.innerHTML=list.map(a=>`<option value="${esc(a.id)}">${esc(a.id)} (${esc(a.role)}${canDo(a.role)?'':' — no válida aquí'})</option>`).join('');
+      if(list.some(a=>a.id===prev)) el.value=prev;
+    });
+  }
+
+  async function ensureDefaults(){
+    ensureDefaultsLocal();
+    try{ await fetchAccountsWrap(); }catch{}
+    populateAccountDatalist();
+  }
+
+  async function loadBalances(){
+    const targets=[{id:'buyer1',el:'#buyer-balance'},{id:'seller1',el:'#seller-balance'},{id:'client1',el:'#client-balance'}];
+    for(const t of targets){
+      try{ const b=await api(`/api/balance/${encodeURIComponent(t.id)}`); const cents=b.balanceCents??b; const el=$(t.el); if(el) el.textContent=fmtEur(cents);}catch{/* ignore */}
+    }
+  }
+
+  function resetForm(modal){
+    const el=document.querySelector(modal); if(!el) return;
+    el.querySelectorAll('input').forEach(inp=>{
+      if(inp.id==='offer-kwh') inp.value='100';
+      else if(inp.id==='offer-price') inp.value='1.25';
+      else if(inp.id==='demand-kwh') inp.value='80';
+      else if(inp.id==='demand-maxprice') inp.value='1.50';
+      else if(inp.type==='number') inp.value = inp.getAttribute('value') || '0';
+      else inp.value='';
+    });
+  }
+  function openModal(sel){ const m=$(sel); if(m){ resetForm(sel); m.style.display='grid'; } }
+  function closeModal(sel){ const m=$(sel); if(m) m.style.display='none'; }
+
+  function printJson(sel, data){ const el=$(sel); if(el) el.textContent = JSON.stringify(data, null, 2); }
+
+  function bindEvents(){
+    // Tabs
+    $$('.tab').forEach(tab=>tab.addEventListener('click',()=>{
+      $$('.tab').forEach(t=>t.classList.remove('active')); tab.classList.add('active');
+      const name=tab.dataset.tab; ['overview','offers','demands','explorer'].forEach(k=>{ const sec=$(`#tab-${k}`); if(sec) sec.classList.toggle('hidden', k!==name); });
+    }));
+    // Open modals
+    $('#btn-open-account-modal')?.addEventListener('click',()=>openModal('#modal-account'));
+    ['#btn-open-offer-modal','#btn-open-offer-modal-2','#btn-open-offer-modal-3'].forEach(id=>$(id)?.addEventListener('click',()=>openModal('#modal-offer')));
+    ['#btn-open-demand-modal','#btn-open-demand-modal-2'].forEach(id=>$(id)?.addEventListener('click',()=>openModal('#modal-demand')));
+    // Generic close buttons
+    document.addEventListener('click', e => { const btn = e.target.closest('[data-close]'); if (btn) { closeModal(btn.getAttribute('data-close')); } });
+    // Create account
+    $('#btn-create-account')?.addEventListener('click', async () => {
+      const id = $('#account-id').value.trim();
+      const role = $('#account-role').value;
+      const bal = parseFloat($('#account-balance').value || '0');
+      if (!id) return toast('El ID es obligatorio', 'err');
+      try {
+        const out = await api('/api/account', { method: 'POST', body: JSON.stringify({ id, role, balanceCents: Math.round(bal * 100) }) });
+        toast(out && out.note === 'already existed' ? `Ya existía una cuenta con el ID "${id}" — no se ha creado ni modificado nada` : 'Cuenta creada');
+        await renderAccounts();
+        populateAccountDatalist();
+        loadBalances();
+        closeModal('#modal-account');
+      } catch (e) { toast(friendlyError(e.message), 'err'); }
+    });
+    // Create offer
+    $('#btn-create-offer')?.addEventListener('click', async () => {
+      const id = $('#offer-id').value.trim();
+      const seller = $('#offer-seller').value;
+      const energy = $('#offer-energy').value;
+      const currency = $('#offer-currency').value;
+      const kwh = parseInt($('#offer-kwh').value || '0', 10);
+      const price = parseFloat($('#offer-price').value || '0');
+      const sourceRef = $('#offer-source').value.trim();
+      if (!id) return toast('El ID de oferta es obligatorio', 'err');
+      if (!seller) return toast('Selecciona primero un vendedor', 'err');
+      if (!(kwh > 0)) return toast('La cantidad de energía debe ser mayor que 0', 'err');
+      if (!(price > 0)) return toast('El precio debe ser mayor que 0', 'err');
+      try {
+        await api('/api/offer', { method: 'POST', body: JSON.stringify({ id, seller, energyType: energy, currency, amountKWh: kwh, priceCentsPerKWh: Math.round(price * 100), sourceRef }) });
+        toast('Oferta creada');
+        await loadOffers();
+        populateAccountDatalist();
+        closeModal('#modal-offer');
+      } catch (e) { toast(friendlyError(e.message), 'err'); }
+    });
+    // Create demand
+    $('#btn-create-demand')?.addEventListener('click', async () => {
+      const id = $('#demand-id').value.trim();
+      const requester = $('#demand-requester').value;
+      const energy = $('#demand-energy').value;
+      const currency = $('#demand-currency').value;
+      const kwh = parseInt($('#demand-kwh').value || '0', 10);
+      const maxp = parseFloat($('#demand-maxprice').value || '0');
+      if (!id) return toast('El ID de demanda es obligatorio', 'err');
+      if (!requester) return toast('Selecciona primero un solicitante', 'err');
+      if (!(kwh > 0)) return toast('La cantidad de energía debe ser mayor que 0', 'err');
+      if (!(maxp > 0)) return toast('El precio máximo debe ser mayor que 0', 'err');
+      try {
+        await api('/api/demand', { method: 'POST', body: JSON.stringify({ id, requester, energyType: energy, currency, requestedKWh: kwh, maxPriceCentsPerKWh: Math.round(maxp * 100) }) });
+        toast('Demanda creada');
+        await loadDemands();
+        await loadOffers();
+        await loadBalances();
+        closeModal('#modal-demand');
+      } catch (e) { toast(friendlyError(e.message), 'err'); }
+    });
+    // Refresh
+    $('#btn-refresh')?.addEventListener('click', async () => { await renderAccounts(); await loadBalances(); await loadOffers(); await loadDemands(); toast('Actualizado'); });
+    // Create demo accounts
+    $('#btn-demo-accounts')?.addEventListener('click', async () => {
+      await ensureServerDefaults();
+      await renderAccounts();
+      populateAccountDatalist();
+      await loadBalances();
+      toast('Cuentas demo listas');
+    });
+    // Read single offer (degraded mode)
+    $('#btn-read-offer')?.addEventListener('click', async () => {
+      const id = $('#read-offer-id').value.trim();
+      if (!id) return toast('Indica un id de oferta', 'err');
+      try { const o = await api(`/api/offer/${encodeURIComponent(id)}`); printJson('#read-offer-out', o); }
+      catch (e) { printJson('#read-offer-out', { error: e.message }); }
+    });
+    // Explorer: history lookups
+    $('#btn-offer-history')?.addEventListener('click', async () => {
+      const id = $('#ex-offerId').value.trim();
+      if (!id) return toast('Indica un id de oferta', 'err');
+      try { const h = await api(`/api/offers/history/${encodeURIComponent(id)}`); printJson('#ex-offer-out', h); }
+      catch (e) { printJson('#ex-offer-out', { error: e.message }); }
+    });
+    $('#btn-trade-history')?.addEventListener('click', async () => {
+      const id = $('#ex-tradeId').value.trim();
+      if (!id) return toast('Indica un id de trade', 'err');
+      try { const h = await api(`/api/trades/history/${encodeURIComponent(id)}`); printJson('#ex-trade-out', h); }
+      catch (e) { printJson('#ex-trade-out', { error: e.message }); }
+    });
+    // Delegated actions
+    document.addEventListener('click', async e => {
+      const acc = e.target.closest('[data-del]'); if (acc) { const id = acc.getAttribute('data-del'); if (confirm(`¿Eliminar la cuenta ${id}?`)) { try { await api(`/api/account/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Cuenta eliminada'); await renderAccounts(); populateAccountDatalist(); loadBalances(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
+      const off = e.target.closest('[data-del-offer]'); if (off) { const id = off.getAttribute('data-del-offer'); if (confirm(`¿Eliminar la oferta ${id}?`)) { try { await api(`/api/offer/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Oferta eliminada'); await loadOffers(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
+      const dem = e.target.closest('[data-del-demand]'); if (dem) { const id = dem.getAttribute('data-del-demand'); if (confirm(`¿Eliminar la demanda ${id}?`)) { try { await api(`/api/demand/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Demanda eliminada'); await loadDemands(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
+      const buy = e.target.closest('[data-buy]'); if (buy) { const id = buy.getAttribute('data-buy'); $('#buy-offer-id').value = id; openModal('#modal-buy'); }
+    });
+    // Execute buy
+    $('#btn-do-buy')?.addEventListener('click', async () => {
+      const offerId = $('#buy-offer-id').value;
+      const buyerId = $('#buy-buyer').value;
+      const kwh = parseInt($('#buy-kwh').value || '0', 10);
+      if (!buyerId) return toast('Selecciona primero un comprador', 'err');
+      if (!(kwh > 0)) return toast('La cantidad debe ser mayor que 0', 'err');
+      try {
+        await api('/api/buy', { method: 'POST', body: JSON.stringify({ offerId, buyerId, kWh: kwh }) });
+        toast('Compra ejecutada');
+        closeModal('#modal-buy');
+        await loadOffers();
+        await loadBalances();
+      } catch (e) { toast(friendlyError(e.message), 'err'); }
+    });
+  }
+
+  async function bootstrap(){
+    try{
+      bindEvents();
+      await loadCapabilities();
+      await ensureServerDefaults();
+      await ensureDefaults();
+      await renderAccounts();
+      populateAccountDatalist();
+      await loadBalances();
+      await loadOffers();
+      await loadDemands();
+      setInterval(async ()=>{ await loadBalances(); await loadOffers(); await loadDemands(); }, 8000);
+    }catch(e){ console.error(e); toast(e,'err'); }
+  }
+
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bootstrap, { once:true }); else bootstrap();
+})();
+</script>
+</body>
+</html>
