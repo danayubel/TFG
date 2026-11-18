@@ -12,7 +12,7 @@ COMPOSE_DIR="$ROOT/network/docker"
 
 say "Bajando red y limpiando"
 pushd "$COMPOSE_DIR" >/dev/null
-if docker compose -f docker-compose.yaml down -v --remove-orphans >/dev/null 2>&1; then
+if docker compose -f docker-compose.yaml --profile app --profile couchdb down -v --remove-orphans >/dev/null 2>&1; then
   ok "Contenedores abajo"
 else
   warn "Algún contenedor ya estaba caído"

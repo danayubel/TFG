@@ -1,11 +1,8 @@
-# Caliper network configuration for the energy marketplace chaincode.
+# Configuración de red de Caliper para el chaincode energy.
 #
-# Reuses the exact same Admin identities and gRPC/TLS endpoints app/server.js already
-# uses (see loadCCP()'s fallback profile) - localhost:PORT mappings exposed by the
-# docker-compose network, and the cryptogen-generated Admin identity per org. Discovery
-# is disabled on purpose: this is meant to run from the host, not from inside the
-# docker network, so Fabric service discovery would return unreachable container
-# hostnames instead of the localhost mappings below.
+# Usa las mismas identidades Admin (generadas con cryptogen) y los mismos puertos localhost
+# que app/server.js. Discovery está desactivado porque Caliper se lanza desde el host y
+# discovery devolvería los nombres internos de los contenedores en vez de localhost.
 name: energy-marketplace
 version: "2.0.0"
 

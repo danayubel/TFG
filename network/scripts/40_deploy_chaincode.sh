@@ -9,10 +9,14 @@ ok(){ echo -e "${GREEN}✓${NC} $*"; }
 warn(){ echo -e "${YELLOW}!${NC} $*"; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"
-CC_NAME="${CC_NAME:-energy}"; CC_VERSION="${CC_VERSION:-2.0}"; CC_SEQUENCE="${CC_SEQUENCE:-}"  # dejar vacío para auto
+CC_NAME="${CC_NAME:-energy}"; CC_VERSION="${CC_VERSION:-1.0}"; CC_SEQUENCE="${CC_SEQUENCE:-}"  # dejar vacío para auto
 CC_LABEL="${CC_NAME}_${CC_VERSION}"; CC_PATH_REL="${CC_PATH_REL:-chaincode/energy}"
 CHANNEL_NAME="${CHANNEL_NAME:-marketplace}"; ORDERER_HOST="orderer1.etsi.com"; ORDERER_ADDR="$ORDERER_HOST:7050"
-POLICY="${POLICY:-OR('BuyerMSP.peer','SellerMSP.peer','ClientMSP.peer')}"
+# Sin --signature-policy: el chaincode usa la política del canal (/Channel/Application/Endorsement,
+# MAJORITY Endorsement en configtx.yaml), es decir, 2 de las 3 organizaciones.
+# Se puede forzar otra con POLICY="OR('BuyerMSP.peer',...)".
+POLICY_ARG=""
+[[ -n "${POLICY:-}" ]] && POLICY_ARG="--signature-policy \"$POLICY\""
 
 [[ -d "$ROOT/$CC_PATH_REL" ]] || { echo "No existe $ROOT/$CC_PATH_REL"; exit 1; }
 
@@ -48,8 +52,7 @@ install_one BuyerMSP buyer.etsi.com   peer0.buyer.etsi.com:7051   /workspace/con
 install_one SellerMSP seller.etsi.com peer0.seller.etsi.com:8051  /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt
 install_one ClientMSP client.etsi.com peer0.client.etsi.com:9051  /workspace/config/crypto-config/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt
 
-# PACKAGE_ID común
-# (Corregido: la lógica anterior podía sobrescribir un ID válido con vacío si S_ID no existía)
+# PACKAGE_ID común (el primero que aparezca en cualquiera de los peers)
 get_pkg(){ peer_exec "$1" "$2" "$3" "$4" "peer lifecycle chaincode queryinstalled" | sed -n "s/Package ID: \(.*${CC_LABEL}.*\), Label.*/\1/p" | head -n1 | tr -d '\r'; }
 B_ID=$(get_pkg BuyerMSP buyer.etsi.com   peer0.buyer.etsi.com:7051   /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt)
 S_ID=$(get_pkg SellerMSP seller.etsi.com peer0.seller.etsi.com:8051  /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt)
@@ -80,13 +83,13 @@ else
 fi
 
 approve_all(){
-  peer_exec BuyerMSP buyer.etsi.com   peer0.buyer.etsi.com:7051   /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 --signature-policy \"$POLICY\" --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
-  peer_exec SellerMSP seller.etsi.com peer0.seller.etsi.com:8051  /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 --signature-policy \"$POLICY\" --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
-  peer_exec ClientMSP client.etsi.com peer0.client.etsi.com:9051  /workspace/config/crypto-config/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 --signature-policy \"$POLICY\" --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
+  peer_exec BuyerMSP buyer.etsi.com   peer0.buyer.etsi.com:7051   /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 $POLICY_ARG --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
+  peer_exec SellerMSP seller.etsi.com peer0.seller.etsi.com:8051  /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 $POLICY_ARG --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
+  peer_exec ClientMSP client.etsi.com peer0.client.etsi.com:9051  /workspace/config/crypto-config/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt "peer lifecycle chaincode approveformyorg -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --package-id '$PKG_ID' --sequence $1 $POLICY_ARG --tls --cafile $ORDERER_CAFILE >/dev/null 2>&1"
 }
 
 commit_def(){
-  peer_exec BuyerMSP buyer.etsi.com peer0.buyer.etsi.com:7051 /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt "peer lifecycle chaincode commit -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --sequence $1 --signature-policy \"$POLICY\" --tls --cafile $ORDERER_CAFILE --peerAddresses peer0.buyer.etsi.com:7051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt --peerAddresses peer0.seller.etsi.com:8051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt --peerAddresses peer0.client.etsi.com:9051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt >/dev/null 2>&1"
+  peer_exec BuyerMSP buyer.etsi.com peer0.buyer.etsi.com:7051 /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt "peer lifecycle chaincode commit -o $ORDERER_ADDR --ordererTLSHostnameOverride $ORDERER_HOST --channelID $CHANNEL_NAME --name $CC_NAME --version $CC_VERSION --sequence $1 $POLICY_ARG --tls --cafile $ORDERER_CAFILE --peerAddresses peer0.buyer.etsi.com:7051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt --peerAddresses peer0.seller.etsi.com:8051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt --peerAddresses peer0.client.etsi.com:9051 --tlsRootCertFiles /workspace/config/crypto-config/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt >/dev/null 2>&1"
 }
 
 if [[ -n "${CURRENT_SEQ:-}" && "$CURRENT_SEQ" -ge "$TARGET_SEQ" ]]; then

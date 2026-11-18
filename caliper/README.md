@@ -1,88 +1,58 @@
-# Benchmarks de rendimiento (Hyperledger Caliper)
+# Pruebas de rendimiento con Hyperledger Caliper
 
-Mide TPS y latencia de commit/consulta del chaincode `energy` sobre la red real desplegada
-(los mismos 3 orgs + orderer Raft que usa `app/server.js`), reutilizando exactamente las
-mismas identidades Admin y endpoints `localhost:PORT` que ya usa la aplicación web.
+Mide el throughput (TPS) y la latencia del chaincode `energy` sobre la red desplegada.
+Usa las mismas identidades Admin y los mismos puertos `localhost` que `app/server.js`.
 
-Complementa a `network/scripts/perf_runner.sh` (que mide el commit de `RegisterAccount` en
-crudo contra `peer chaincode invoke`): Caliper añade carga controlada con varios workers en
-paralelo, varias transacciones de negocio reales (no solo `RegisterAccount`) y un informe
-HTML con percentiles de latencia y TPS por ronda.
+Es independiente de `network/scripts/perf_runner.sh`, que solo mide la latencia de commit
+de `RegisterAccount` con `peer chaincode invoke`.
 
 ## Requisitos
 
-- La red debe estar arriba y el chaincode `energy` desplegado (ver `network/scripts/`).
-- Node.js 18+ (ya usado por `app/`).
-- **~1 GB libre de disco** para las dependencias de Caliper (`node_modules`, incluido el
-  SDK de Fabric que se instala en el paso de "bind"). Comprueba `df -h /` antes de
-  instalar — este proyecto ha llegado a quedarse sin espacio por imágenes de Docker
-  acumuladas; si hace falta, `docker image prune` primero.
+- Red levantada y chaincode `energy` desplegado (scripts de `network/scripts/`).
+- Node.js 18 o superior.
+- Alrededor de 1 GB libre en disco para `node_modules`.
 
-## Instalar y ejecutar
+## Instalación y ejecución
 
 ```bash
 cd caliper
 npm install
-npx caliper bind --caliper-bind-sut fabric:2.2   # instala el SDK de Fabric que usa el conector (una sola vez)
+npx caliper bind --caliper-bind-sut fabric:2.2   # solo la primera vez
 npm run benchmark
 ```
 
-Cada ejecución es segura de repetir contra la misma red: los IDs de cuenta/oferta de
-`register-accounts` y `create-offers` incluyen un sufijo aleatorio por ejecución para no
-chocar con los de una ejecución anterior; `buy-from-offer` reutiliza deliberadamente las
-mismas cuentas/ofertas (tienen saldo/energía de sobra, así que no hace falta recrearlas).
+Se puede repetir sobre la misma red: las tres rondas de escritura usan un sufijo aleatorio en
+los IDs que crean. `buy-from-offer` reutiliza sus cuentas compradoras (tienen saldo de sobra).
 
-Esto lanza 4 rondas contra la red real:
+## Rondas
 
-1. **register-accounts** — throughput de escritura sin contención (cuentas nuevas).
-2. **create-offers** — throughput de escritura sin contención, ejercitando también el
-   campo `sourceRef` (Garantía de Origen / lectura de contador).
-3. **buy-from-offer** — throughput de escritura **con contención**: cada worker compra
-   repetidamente contra su propia cuenta de comprador dedicada, así que varias
-   transacciones en vuelo a la vez escriben el mismo saldo. **Es normal y esperado ver
-   aquí una tasa de fallo alta con el motivo `MVCC_READ_CONFLICT`** — no es un bug, es el
-   control de concurrencia optimista de Fabric rechazando transacciones que leyeron una
-   versión de la cuenta que otra transacción concurrente ya había modificado, en vez de
-   arriesgarse a corromper el saldo (compárese con el bug de auto-comercio corregido en
-   `chaincode/energy/energy_test.go`, que sí corrompía el saldo — este mecanismo es
-   precisamente lo que falló ahí y lo que aquí funciona como debería). El número de
-   éxitos/fallos y el TPS efectivo son el dato real a citar en la memoria: cuantifica
-   cuánto limita el rendimiento de escritura la contención sobre una misma cuenta u
-   oferta popular, más allá de la capacidad bruta de los peers/orderer.
-4. **list-open-offers** — throughput de consulta pura. El chaincode no tiene índices
-   secundarios (full scan por prefijo de clave — ver `ANALYSIS.md`), así que esta ronda
-   es la que hay que repetir después de acumular muchas ofertas para poner un número
-   real a esa limitación ya documentada.
+1. **register-accounts**: escritura sin claves compartidas (cuentas nuevas).
+2. **create-offers**: escritura sin claves compartidas, con el campo `sourceRef`.
+3. **buy-from-offer**: escritura con contención. Todas las compras pagan a `seller1` y cada
+   worker usa siempre su misma cuenta compradora, así que muchas transacciones fallan con
+   `MVCC_READ_CONFLICT`. Es el comportamiento esperado de Fabric.
+4. **list-open-offers**: consulta de solo lectura. Recorre todo el estado porque no hay
+   índices secundarios.
 
-Al terminar, Caliper genera `report.html` en este directorio con TPS y latencias
-(mín/máx/media/p50/p90/p95) por ronda.
+Al terminar se genera `report.html` con TPS y latencias por ronda.
 
-### Resultado de referencia (red local de 3 peers, 2 workers, ~5 TPS por ronda)
+## Resultados de referencia (2 workers, unos 5 TPS por ronda)
 
-| Ronda              | Éxito/Total | TPS  | Latencia media |
-|---------------------|-------------|------|-----------------|
-| register-accounts   | 40/40       | 5.2  | 0.83 s          |
-| create-offers        | 40/40       | 5.2  | 0.83 s          |
-| buy-from-offer        | 6/60        | 5.2  | 1.63 s (los que sí prosperan) |
-| list-open-offers      | 202/202     | 10.1 | 0.01 s          |
-
-La latencia media de escritura (~0.8 s) es básicamente el tiempo del ciclo Raft de
-endorsement + ordering + commit de este despliegue; las consultas son ~80× más rápidas al
-no pasar por el orderer. La caída a 6/60 en `buy-from-offer` es la contención MVCC descrita
-arriba, no una limitación de capacidad del peer.
+| Ronda             | Éxito/Total | TPS  | Latencia media |
+|-------------------|-------------|------|----------------|
+| register-accounts | 40/40       | 5,2  | 0,83 s         |
+| create-offers     | 40/40       | 5,2  | 0,83 s         |
+| buy-from-offer    | 6/60        | 5,2  | 1,64 s         |
+| list-open-offers  | 202/202     | 10,1 | 0,01 s         |
 
 ## Ajustar la carga
 
-Las tasas en `benchconfig.yaml` (`test.workers.number`, `rateControl.opts.tps`,
-`txNumber`/`txDuration`) están puestas deliberadamente bajas — es una red de 3 peers en
-una máquina de desarrollo, no un clúster de producción. Sube los números progresivamente
-y vigila que los peers no empiecen a rechazar transacciones antes de subirlos de golpe.
+Las tasas están en `benchconfig.yaml` (`test.workers.number`, `rateControl.opts.tps`,
+`txNumber` y `txDuration`). Están puestas bajas a propósito porque toda la red corre en una
+sola máquina; conviene subirlas poco a poco.
 
-## Cómo está montado
+## Ficheros
 
-- `networkconfig.yaml` — identidades Caliper (Admin de cada org, mismas rutas de
-  certificado/clave que ya usa `server.js`) + qué chaincode/canal atacar.
-- `connection-profile.yaml` — topología de red (peers/orderer, mismos puertos
-  `localhost` que expone `docker-compose`), compartido por las 3 organizaciones.
-- `workload/*.js` — un módulo por tipo de transacción, siguiendo la API estándar de
-  Caliper (`WorkloadModuleBase` + `sendRequests`).
+- `networkconfig.yaml`: identidades (Admin de cada organización) y canal/chaincode.
+- `connection-profile.yaml`: peers y orderer, compartido por las tres organizaciones.
+- `workload/*.js`: un módulo por tipo de transacción.

@@ -30,6 +30,13 @@ services:
     networks:
       fabric_net:
         aliases: [orderer1.etsi.com]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/7050"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
   orderer2.etsi.com:
     image: hyperledger/fabric-orderer:2.5.7
     container_name: orderer2.etsi.com
@@ -56,6 +63,13 @@ services:
     networks:
       fabric_net:
         aliases: [orderer2.etsi.com]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8050"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on: [orderer1.etsi.com]
   orderer3.etsi.com:
     image: hyperledger/fabric-orderer:2.5.7
@@ -83,9 +97,19 @@ services:
     networks:
       fabric_net:
         aliases: [orderer3.etsi.com]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9050"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on: [orderer1.etsi.com]
   couchdb_buyer:
-    image: hyperledger/fabric-couchdb:3.2.1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
     container_name: couchdb_buyer
     hostname: couchdb_buyer
     ports:
@@ -96,7 +120,10 @@ services:
           - couchdb_buyer
     profiles: ["couchdb"]
   couchdb_seller:
-    image: hyperledger/fabric-couchdb:3.2.1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
     container_name: couchdb_seller
     hostname: couchdb_seller
     ports:
@@ -107,7 +134,10 @@ services:
           - couchdb_seller
     profiles: ["couchdb"]
   couchdb_client:
-    image: hyperledger/fabric-couchdb:3.2.1
+    image: couchdb:3.3.3
+    environment:
+      - COUCHDB_USER=admin
+      - COUCHDB_PASSWORD=adminpw
     container_name: couchdb_client
     hostname: couchdb_client
     ports:
@@ -150,6 +180,12 @@ services:
       fabric_net:
         aliases: [peer0.buyer.etsi.com]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/7051"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
   peer0.seller.etsi.com:
     image: hyperledger/fabric-peer:2.5.7
     container_name: peer0.seller.etsi.com
@@ -183,6 +219,12 @@ services:
       fabric_net:
         aliases: [peer0.seller.etsi.com]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8051"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
   peer0.client.etsi.com:
     image: hyperledger/fabric-peer:2.5.7
     container_name: peer0.client.etsi.com
@@ -216,6 +258,12 @@ services:
       fabric_net:
         aliases: [peer0.client.etsi.com]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9051"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
   tools:
     image: hyperledger/fabric-tools:2.5
     container_name: tools
@@ -238,3 +286,33 @@ services:
     networks:
       fabric_net:
         aliases: [tools]
+    restart: unless-stopped
+
+  # API REST + interfaz web. Se arranca con 60_init_app.sh (perfil "app").
+  # Usa la red del host para llegar a los peers por localhost, igual que el perfil de conexión.
+  app:
+    image: node:18-bookworm-slim
+    container_name: app
+    profiles: ["app"]
+    network_mode: host
+    user: "1000:1000"
+    working_dir: /home/daniel/TFGv11/app
+    environment:
+      - PORT=${PORT:-5173}
+      - CHANNEL=${CHANNEL:-marketplace}
+      - CC_NAME=${CC_NAME:-energy}
+      - DISCOVERY=${DISCOVERY:-0}
+      - LOG_HTTP=${LOG_HTTP:-0}
+      - SKIP_PURGE=${SKIP_PURGE:-0}
+      - HOME=/tmp
+    command: ["sh", "-c", "[ -d node_modules ] || npm ci --silent; exec node server.js"]
+    volumes:
+      - ../..:/home/daniel/TFGv11
+    restart: unless-stopped
+    healthcheck:
+      # /api/accounts no consulta el ledger: comprueba que el servidor responde sin cargar la red
+      test: ["CMD", "node", "-e", "fetch('http://localhost:'+(process.env.PORT||5173)+'/api/accounts').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      start_period: 30s

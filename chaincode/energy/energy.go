@@ -8,7 +8,13 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/contractapi"
 )
 
+// Contract es el contrato del mercado. Cada método público se expone como
+// transacción con el prefijo "Contract:" (p. ej. Contract:CreateOffer).
 type Contract struct{ contractapi.Contract }
+
+// ===================== Estructuras de datos =====================
+
+// Todos los importes van en céntimos de euro (int64), nunca en float.
 
 type Account struct {
 	ID       string `json:"id"`
@@ -26,10 +32,8 @@ type Offer struct {
 	RemainingKWh     int64  `json:"remainingKWh"`
 	PriceCentsPerKWh int64  `json:"priceCentsPerKWh"`
 	Status           string `json:"status"`
-	// SourceRef is a seller-declared reference to the origin of the energy being
-	// offered (e.g. a Guarantee of Origin certificate ID or a smart meter reading
-	// ID). It is recorded immutably as-is but NOT independently verified by the
-	// chaincode; it strengthens auditability without claiming physical proof.
+	// SourceRef: referencia de origen que declara el vendedor (Garantía de
+	// Origen, lectura de contador...). Se guarda tal cual; el chaincode no la verifica.
 	SourceRef string `json:"sourceRef,omitempty" metadata:",optional"`
 }
 
@@ -60,7 +64,7 @@ type Trade struct {
 	CreatedNanos   int32  `json:"createdNanos"`
 }
 
-// -------- helpers ---------
+// ===================== Funciones auxiliares =====================
 
 func (c *Contract) get(ctx contractapi.TransactionContextInterface, key string) ([]byte, error) {
 	b, err := ctx.GetStub().GetState(key)
@@ -78,12 +82,21 @@ func (c *Contract) put(ctx contractapi.TransactionContextInterface, key string, 
 	return ctx.GetStub().PutState(key, b)
 }
 
+// Claves del world state: un prefijo por tipo de entidad.
 func acctKey(id string) string   { return "acct:" + id }
 func offerKey(id string) string  { return "offer:" + id }
 func demandKey(id string) string { return "demand:" + id }
 func tradeKey(id string) string  { return "trade:" + id }
 
-// -------- validation & utils helpers (restored) ---------
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// invokerMSP es el único punto donde se lee la organización que firma la transacción.
+func invokerMSP(ctx contractapi.TransactionContextInterface) (string, error) {
+	return ctx.GetClientIdentity().GetMSPID()
+}
+
+// ===================== Validadores =====================
+
 func validRole(s string) bool {
 	switch strings.ToLower(s) {
 	case "buyer", "seller", "client":
@@ -112,13 +125,10 @@ func validCurrency(s string) bool {
 	return allowedCurrencies[s]
 }
 
-func invokerMSP(ctx contractapi.TransactionContextInterface) (string, error) {
-	return ctx.GetClientIdentity().GetMSPID()
-}
+// ===================== Cuentas =====================
 
-// -------- accounts API ---------
-
-// RegisterAccount creates a wallet with an initial balance (cents). Caller becomes ownerMSP.
+// RegisterAccount da de alta una cuenta con saldo inicial en céntimos.
+// La organización que firma queda como propietaria (OwnerMSP).
 func (c *Contract) RegisterAccount(ctx contractapi.TransactionContextInterface, accountId, role string, initialBalanceCents int64) error {
 	if accountId == "" {
 		return fmt.Errorf("accountId required")
@@ -135,7 +145,7 @@ func (c *Contract) RegisterAccount(ctx contractapi.TransactionContextInterface, 
 	} else if b != nil {
 		return fmt.Errorf("account %s exists", accountId)
 	}
-	msp, err := ctx.GetClientIdentity().GetMSPID()
+	msp, err := invokerMSP(ctx)
 	if err != nil {
 		return fmt.Errorf("get MSP: %w", err)
 	}
@@ -147,18 +157,11 @@ func (c *Contract) RegisterAccount(ctx contractapi.TransactionContextInterface, 
 	return nil
 }
 
-// GetBalance returns current balance (cents).
+// GetBalance devuelve el saldo de una cuenta en céntimos.
 func (c *Contract) GetBalance(ctx contractapi.TransactionContextInterface, accountId string) (int64, error) {
-	b, err := c.get(ctx, acctKey(accountId))
+	a, err := c.getAccount(ctx, accountId)
 	if err != nil {
 		return 0, err
-	}
-	if b == nil {
-		return 0, fmt.Errorf("account %s not found", accountId)
-	}
-	var a Account
-	if err := json.Unmarshal(b, &a); err != nil {
-		return 0, fmt.Errorf("unmarshal account: %w", err)
 	}
 	return a.Balance, nil
 }
@@ -177,13 +180,61 @@ func (c *Contract) getAccount(ctx contractapi.TransactionContextInterface, id st
 	}
 	return &a, nil
 }
+
 func (c *Contract) putAccount(ctx contractapi.TransactionContextInterface, a *Account) error {
 	return c.put(ctx, acctKey(a.ID), a)
 }
 
-// -------- offers API ---------
+// DeleteAccount borra una cuenta si no tiene ofertas ni demandas abiertas.
+// El saldo no se comprueba.
+func (c *Contract) DeleteAccount(ctx contractapi.TransactionContextInterface, accountId string) error {
+	acc, err := c.getAccount(ctx, accountId)
+	if err != nil {
+		return err
+	}
+	msp, err := invokerMSP(ctx)
+	if err != nil {
+		return err
+	}
+	if acc.OwnerMSP != msp {
+		return fmt.Errorf("permission denied: only owner MSP can delete account")
+	}
+	iter, err := ctx.GetStub().GetStateByRange("", "")
+	if err != nil {
+		return err
+	}
+	defer iter.Close()
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(kv.Key, "offer:") {
+			var o Offer
+			if json.Unmarshal(kv.Value, &o) == nil {
+				if o.Status == "open" && o.Seller == accountId {
+					return fmt.Errorf("account has open offer %s", o.ID)
+				}
+			}
+		} else if strings.HasPrefix(kv.Key, "demand:") {
+			var d Demand
+			if json.Unmarshal(kv.Value, &d) == nil {
+				if d.Status == "open" && d.Requester == accountId {
+					return fmt.Errorf("account has open demand %s", d.ID)
+				}
+			}
+		}
+	}
+	if err := ctx.GetStub().DelState(acctKey(accountId)); err != nil {
+		return err
+	}
+	_ = ctx.GetStub().SetEvent("AccountDeleted", mustJSON(map[string]any{"id": accountId}))
+	return nil
+}
 
-// CreateOffer: offerId, sellerAccountId, energyType, currency, amountKWh, priceCentsPerKWh
+// ===================== Ofertas =====================
+
+// CreateOffer publica una oferta de venta. sourceRef es opcional.
 func (c *Contract) CreateOffer(ctx contractapi.TransactionContextInterface, offerId, sellerAccountId, energyType, currency string, amountKWh, priceCentsPerKWh int64, sourceRef string) error {
 	if offerId == "" {
 		return fmt.Errorf("offerId required")
@@ -212,7 +263,7 @@ func (c *Contract) CreateOffer(ctx contractapi.TransactionContextInterface, offe
 	if !(seller.Role == "seller" || seller.Role == "client") {
 		return fmt.Errorf("account %s not allowed to sell", sellerAccountId)
 	}
-	// Enforce ownership: invoker must be the seller's owner MSP
+	// Solo la organización propietaria de la cuenta vendedora puede publicar
 	msp, err := invokerMSP(ctx)
 	if err != nil {
 		return err
@@ -228,7 +279,7 @@ func (c *Contract) CreateOffer(ctx contractapi.TransactionContextInterface, offe
 	return nil
 }
 
-// ReadOffer returns offer by id.
+// ReadOffer devuelve una oferta por su identificador.
 func (c *Contract) ReadOffer(ctx contractapi.TransactionContextInterface, offerId string) (*Offer, error) {
 	b, err := c.get(ctx, offerKey(offerId))
 	if err != nil {
@@ -244,7 +295,7 @@ func (c *Contract) ReadOffer(ctx contractapi.TransactionContextInterface, offerI
 	return &o, nil
 }
 
-// CancelOffer cancels an open offer (only seller who created it should do this in a real app).
+// CancelOffer pasa una oferta abierta a "canceled". La oferta sigue en el estado.
 func (c *Contract) CancelOffer(ctx contractapi.TransactionContextInterface, offerId string) error {
 	o, err := c.ReadOffer(ctx, offerId)
 	if err != nil {
@@ -253,7 +304,6 @@ func (c *Contract) CancelOffer(ctx contractapi.TransactionContextInterface, offe
 	if o.Status != "open" {
 		return fmt.Errorf("offer not open")
 	}
-	// Only the seller (owner MSP) can cancel
 	seller, err := c.getAccount(ctx, o.Seller)
 	if err != nil {
 		return err
@@ -273,83 +323,84 @@ func (c *Contract) CancelOffer(ctx contractapi.TransactionContextInterface, offe
 	return nil
 }
 
-// BuyFromOffer allows a buyer to purchase kWh from an open offer at the offer price.
-func (c *Contract) BuyFromOffer(ctx contractapi.TransactionContextInterface, offerId, buyerAccountId string, kWh int64) error {
-	if kWh <= 0 {
-		return fmt.Errorf("kWh must be > 0")
-	}
+// DeleteOffer borra la oferta del estado actual (en cualquier estado).
+// El histórico de la clave se conserva y se puede consultar con GetOfferHistory.
+func (c *Contract) DeleteOffer(ctx contractapi.TransactionContextInterface, offerId string) error {
 	o, err := c.ReadOffer(ctx, offerId)
 	if err != nil {
 		return err
-	}
-	if o.Status != "open" {
-		return fmt.Errorf("offer not open")
-	}
-	if kWh > o.RemainingKWh {
-		return fmt.Errorf("insufficient remaining kWh in offer")
-	}
-	buyer, err := c.getAccount(ctx, buyerAccountId)
-	if err != nil {
-		return err
-	}
-	if !(buyer.Role == "buyer" || buyer.Role == "client") {
-		return fmt.Errorf("account %s not allowed to buy", buyerAccountId)
-	}
-	msp, err := invokerMSP(ctx)
-	if err != nil {
-		return err
-	}
-	if buyer.OwnerMSP != msp {
-		return fmt.Errorf("permission denied: invoker MSP %s is not owner of account %s", msp, buyerAccountId)
-	}
-	if buyerAccountId == o.Seller {
-		return fmt.Errorf("cannot buy from your own offer")
 	}
 	seller, err := c.getAccount(ctx, o.Seller)
 	if err != nil {
 		return err
 	}
-	total := kWh * o.PriceCentsPerKWh
-	if total < 0 {
-		return fmt.Errorf("total overflow")
-	}
-	if buyer.Balance < total {
-		return fmt.Errorf("insufficient funds: need %d, have %d", total, buyer.Balance)
-	}
-	buyer.Balance -= total
-	seller.Balance += total
-	o.RemainingKWh -= kWh
-	if o.RemainingKWh == 0 {
-		o.Status = "filled"
-	}
-	if err := c.putAccount(ctx, buyer); err != nil {
+	msp, err := invokerMSP(ctx)
+	if err != nil {
 		return err
 	}
-	if err := c.putAccount(ctx, seller); err != nil {
+	if seller.OwnerMSP != msp {
+		return fmt.Errorf("permission denied: only seller owner can delete")
+	}
+	if err := ctx.GetStub().DelState(offerKey(offerId)); err != nil {
 		return err
 	}
-	if err := c.put(ctx, offerKey(offerId), o); err != nil {
-		return err
-	}
-	// Create a trade record for this direct buy using TxID as trade ID
-	ts, _ := ctx.GetStub().GetTxTimestamp()
-	tradeId := ctx.GetStub().GetTxID()
-	tr := &Trade{ID: tradeId, OfferID: offerId, EnergyType: o.EnergyType, Currency: o.Currency, KWh: kWh, UnitPriceCents: o.PriceCentsPerKWh, TotalCents: total, Buyer: buyer.ID, Seller: seller.ID, Status: "SETTLED"}
-	if ts != nil {
-		tr.CreatedSeconds = ts.Seconds
-		tr.CreatedNanos = ts.Nanos
-	}
-	if err := c.put(ctx, tradeKey(tradeId), tr); err != nil {
-		return err
-	}
-	_ = ctx.GetStub().SetEvent("TradeExecuted", mustJSON(map[string]any{"offerId": offerId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total}))
-	_ = ctx.GetStub().SetEvent("OfferUpdated", mustJSON(map[string]any{"id": offerId, "remainingKWh": o.RemainingKWh, "status": o.Status}))
+	_ = ctx.GetStub().SetEvent("OfferDeleted", mustJSON(map[string]any{"id": offerId}))
 	return nil
 }
 
-// -------- demands API ---------
+// ListOpenOffers recorre todo el estado y devuelve las ofertas abiertas.
+func (c *Contract) ListOpenOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
+	iter, err := ctx.GetStub().GetStateByRange("", "")
+	if err != nil {
+		return nil, err
+	}
+	defer iter.Close()
+	res := make([]*Offer, 0)
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(kv.Key, "offer:") {
+			continue
+		}
+		var o Offer
+		if err := json.Unmarshal(kv.Value, &o); err != nil {
+			return nil, err
+		}
+		if o.Status == "open" {
+			res = append(res, &o)
+		}
+	}
+	return res, nil
+}
 
-// CreateDemand: demandId, requesterAccountId, energyType, currency, amountKWh, maxPriceCentsPerKWh
+func (c *Contract) ListAllOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
+	iter, err := ctx.GetStub().GetStateByRange("", "")
+	if err != nil {
+		return nil, err
+	}
+	defer iter.Close()
+	res := make([]*Offer, 0)
+	for iter.HasNext() {
+		kv, err := iter.Next()
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(kv.Key, "offer:") {
+			continue
+		}
+		var o Offer
+		if json.Unmarshal(kv.Value, &o) == nil {
+			res = append(res, &o)
+		}
+	}
+	return res, nil
+}
+
+// ===================== Demandas =====================
+
+// CreateDemand publica una demanda con un precio máximo por kWh.
 func (c *Contract) CreateDemand(ctx contractapi.TransactionContextInterface, demandId, requesterAccountId, energyType, currency string, amountKWh, maxPriceCentsPerKWh int64) error {
 	if demandId == "" {
 		return fmt.Errorf("demandId required")
@@ -378,7 +429,7 @@ func (c *Contract) CreateDemand(ctx contractapi.TransactionContextInterface, dem
 	if !(req.Role == "buyer" || req.Role == "client") {
 		return fmt.Errorf("account %s not allowed to demand", requesterAccountId)
 	}
-	// Enforce ownership: invoker must be the requester's owner MSP
+	// Solo la organización propietaria de la cuenta solicitante puede publicar
 	msp, err := invokerMSP(ctx)
 	if err != nil {
 		return err
@@ -436,6 +487,30 @@ func (c *Contract) CancelDemand(ctx contractapi.TransactionContextInterface, dem
 	return nil
 }
 
+// DeleteDemand borra la demanda del estado actual (en cualquier estado).
+func (c *Contract) DeleteDemand(ctx contractapi.TransactionContextInterface, demandId string) error {
+	d, err := c.ReadDemand(ctx, demandId)
+	if err != nil {
+		return err
+	}
+	req, err := c.getAccount(ctx, d.Requester)
+	if err != nil {
+		return err
+	}
+	msp, err := invokerMSP(ctx)
+	if err != nil {
+		return err
+	}
+	if req.OwnerMSP != msp {
+		return fmt.Errorf("permission denied: only requester owner can delete")
+	}
+	if err := ctx.GetStub().DelState(demandKey(demandId)); err != nil {
+		return err
+	}
+	_ = ctx.GetStub().SetEvent("DemandDeleted", mustJSON(map[string]any{"id": demandId}))
+	return nil
+}
+
 func (c *Contract) ListOpenDemands(ctx contractapi.TransactionContextInterface) ([]*Demand, error) {
 	iter, err := ctx.GetStub().GetStateByRange("", "")
 	if err != nil {
@@ -485,10 +560,86 @@ func (c *Contract) ListAllDemands(ctx contractapi.TransactionContextInterface) (
 	return res, nil
 }
 
-// -------- matching and trades ---------
+// ===================== Liquidación y emparejamiento =====================
 
-// MatchOfferDemand settles a trade immediately at offer price if compatible and funds available.
-// tradeId is a unique identifier for the trade record.
+// BuyFromOffer compra kWh de una oferta abierta al precio de la oferta.
+// El identificador del trade es el TxID de la propia transacción.
+func (c *Contract) BuyFromOffer(ctx contractapi.TransactionContextInterface, offerId, buyerAccountId string, kWh int64) error {
+	if kWh <= 0 {
+		return fmt.Errorf("kWh must be > 0")
+	}
+	o, err := c.ReadOffer(ctx, offerId)
+	if err != nil {
+		return err
+	}
+	if o.Status != "open" {
+		return fmt.Errorf("offer not open")
+	}
+	if kWh > o.RemainingKWh {
+		return fmt.Errorf("insufficient remaining kWh in offer")
+	}
+	buyer, err := c.getAccount(ctx, buyerAccountId)
+	if err != nil {
+		return err
+	}
+	if !(buyer.Role == "buyer" || buyer.Role == "client") {
+		return fmt.Errorf("account %s not allowed to buy", buyerAccountId)
+	}
+	msp, err := invokerMSP(ctx)
+	if err != nil {
+		return err
+	}
+	if buyer.OwnerMSP != msp {
+		return fmt.Errorf("permission denied: invoker MSP %s is not owner of account %s", msp, buyerAccountId)
+	}
+	// Sin esta comprobación, comprador y vendedor serían dos copias de la misma
+	// cuenta y la segunda escritura sobrescribiría a la primera (saldo de la nada).
+	if buyerAccountId == o.Seller {
+		return fmt.Errorf("cannot buy from your own offer")
+	}
+	seller, err := c.getAccount(ctx, o.Seller)
+	if err != nil {
+		return err
+	}
+	total := kWh * o.PriceCentsPerKWh
+	if total < 0 {
+		return fmt.Errorf("total overflow")
+	}
+	if buyer.Balance < total {
+		return fmt.Errorf("insufficient funds: need %d, have %d", total, buyer.Balance)
+	}
+	buyer.Balance -= total
+	seller.Balance += total
+	o.RemainingKWh -= kWh
+	if o.RemainingKWh == 0 {
+		o.Status = "filled"
+	}
+	if err := c.putAccount(ctx, buyer); err != nil {
+		return err
+	}
+	if err := c.putAccount(ctx, seller); err != nil {
+		return err
+	}
+	if err := c.put(ctx, offerKey(offerId), o); err != nil {
+		return err
+	}
+	ts, _ := ctx.GetStub().GetTxTimestamp()
+	tradeId := ctx.GetStub().GetTxID()
+	tr := &Trade{ID: tradeId, OfferID: offerId, EnergyType: o.EnergyType, Currency: o.Currency, KWh: kWh, UnitPriceCents: o.PriceCentsPerKWh, TotalCents: total, Buyer: buyer.ID, Seller: seller.ID, Status: "SETTLED"}
+	if ts != nil {
+		tr.CreatedSeconds = ts.Seconds
+		tr.CreatedNanos = ts.Nanos
+	}
+	if err := c.put(ctx, tradeKey(tradeId), tr); err != nil {
+		return err
+	}
+	_ = ctx.GetStub().SetEvent("TradeExecuted", mustJSON(map[string]any{"offerId": offerId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total}))
+	_ = ctx.GetStub().SetEvent("OfferUpdated", mustJSON(map[string]any{"id": offerId, "remainingKWh": o.RemainingKWh, "status": o.Status}))
+	return nil
+}
+
+// MatchOfferDemand cruza una oferta y una demanda compatibles al precio de la oferta.
+// Debe invocarla la organización propietaria de la cuenta que hace la demanda.
 func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface, tradeId, offerId, demandId string, kWh int64) error {
 	if tradeId == "" {
 		return fmt.Errorf("tradeId required")
@@ -528,7 +679,6 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if err != nil {
 		return err
 	}
-	// Enforce buyer ownership
 	msp, err := invokerMSP(ctx)
 	if err != nil {
 		return err
@@ -536,6 +686,7 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if buyer.OwnerMSP != msp {
 		return fmt.Errorf("permission denied: invoker MSP %s is not owner of account %s", msp, buyer.ID)
 	}
+	// Misma protección contra el autocomercio que en BuyFromOffer
 	if d.Requester == o.Seller {
 		return fmt.Errorf("cannot match your own offer with your own demand")
 	}
@@ -550,7 +701,6 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if buyer.Balance < total {
 		return fmt.Errorf("insufficient funds: need %d, have %d", total, buyer.Balance)
 	}
-	// Move funds and update positions
 	buyer.Balance -= total
 	seller.Balance += total
 	o.RemainingKWh -= kWh
@@ -573,7 +723,6 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if err := c.put(ctx, demandKey(demandId), d); err != nil {
 		return err
 	}
-	// Create trade record (SETTLED in this simple flow)
 	ts, _ := ctx.GetStub().GetTxTimestamp()
 	tr := &Trade{ID: tradeId, OfferID: offerId, DemandID: demandId, EnergyType: o.EnergyType, Currency: o.Currency, KWh: kWh, UnitPriceCents: o.PriceCentsPerKWh, TotalCents: total, Buyer: buyer.ID, Seller: seller.ID, Status: "SETTLED"}
 	if ts != nil {
@@ -604,6 +753,7 @@ func (c *Contract) ReadTrade(ctx contractapi.TransactionContextInterface, tradeI
 	return &t, nil
 }
 
+// ListTradesByAccount devuelve los trades donde la cuenta es compradora o vendedora.
 func (c *Contract) ListTradesByAccount(ctx contractapi.TransactionContextInterface, accountId string) ([]*Trade, error) {
 	iter, err := ctx.GetStub().GetStateByRange("", "")
 	if err != nil {
@@ -630,89 +780,7 @@ func (c *Contract) ListTradesByAccount(ctx contractapi.TransactionContextInterfa
 	return out, nil
 }
 
-// -------- trade history --------
-
-type TradeHistoryRecord struct {
-	TxID     string `json:"txId"`
-	IsDelete bool   `json:"isDelete"`
-	Seconds  int64  `json:"seconds"`
-	Nanos    int32  `json:"nanos"`
-	Value    *Trade `json:"value,omitempty" metadata:",optional"`
-}
-
-func (c *Contract) GetTradeHistory(ctx contractapi.TransactionContextInterface, tradeId string) ([]*TradeHistoryRecord, error) {
-	iter, err := ctx.GetStub().GetHistoryForKey(tradeKey(tradeId))
-	if err != nil {
-		return nil, err
-	}
-	defer iter.Close()
-	records := make([]*TradeHistoryRecord, 0)
-	for iter.HasNext() {
-		m, err := iter.Next()
-		if err != nil {
-			return nil, err
-		}
-		rec := &TradeHistoryRecord{TxID: m.TxId, IsDelete: m.IsDelete, Seconds: m.Timestamp.Seconds, Nanos: m.Timestamp.Nanos}
-		if !m.IsDelete && len(m.Value) > 0 {
-			var t Trade
-			if err := json.Unmarshal(m.Value, &t); err == nil {
-				rec.Value = &t
-			}
-		}
-		records = append(records, rec)
-	}
-	return records, nil
-}
-
-// -------- offers listing & history (restored) ---------
-func (c *Contract) ListOpenOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
-	if err != nil {
-		return nil, err
-	}
-	defer iter.Close()
-	res := make([]*Offer, 0)
-	for iter.HasNext() {
-		kv, err := iter.Next()
-		if err != nil {
-			return nil, err
-		}
-		if !strings.HasPrefix(kv.Key, "offer:") {
-			continue
-		}
-		var o Offer
-		if err := json.Unmarshal(kv.Value, &o); err != nil {
-			return nil, err
-		}
-		if o.Status == "open" {
-			res = append(res, &o)
-		}
-	}
-	return res, nil
-}
-
-func (c *Contract) ListAllOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
-	if err != nil {
-		return nil, err
-	}
-	defer iter.Close()
-	res := make([]*Offer, 0)
-	for iter.HasNext() {
-		kv, err := iter.Next()
-		if err != nil {
-			return nil, err
-		}
-		if !strings.HasPrefix(kv.Key, "offer:") {
-			continue
-		}
-		var o Offer
-		if json.Unmarshal(kv.Value, &o) == nil {
-			res = append(res, &o)
-		}
-	}
-	return res, nil
-}
+// ===================== Histórico =====================
 
 type OfferHistoryRecord struct {
 	TxID     string `json:"txId"`
@@ -722,6 +790,7 @@ type OfferHistoryRecord struct {
 	Value    *Offer `json:"value,omitempty" metadata:",optional"`
 }
 
+// GetOfferHistory devuelve todas las versiones de una oferta, incluido su borrado.
 func (c *Contract) GetOfferHistory(ctx contractapi.TransactionContextInterface, offerId string) ([]*OfferHistoryRecord, error) {
 	iter, err := ctx.GetStub().GetHistoryForKey(offerKey(offerId))
 	if err != nil {
@@ -746,8 +815,40 @@ func (c *Contract) GetOfferHistory(ctx contractapi.TransactionContextInterface, 
 	return records, nil
 }
 
-// -------- utils --------
-func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+type TradeHistoryRecord struct {
+	TxID     string `json:"txId"`
+	IsDelete bool   `json:"isDelete"`
+	Seconds  int64  `json:"seconds"`
+	Nanos    int32  `json:"nanos"`
+	Value    *Trade `json:"value,omitempty" metadata:",optional"`
+}
+
+// GetTradeHistory devuelve todas las versiones de un trade.
+func (c *Contract) GetTradeHistory(ctx contractapi.TransactionContextInterface, tradeId string) ([]*TradeHistoryRecord, error) {
+	iter, err := ctx.GetStub().GetHistoryForKey(tradeKey(tradeId))
+	if err != nil {
+		return nil, err
+	}
+	defer iter.Close()
+	records := make([]*TradeHistoryRecord, 0)
+	for iter.HasNext() {
+		m, err := iter.Next()
+		if err != nil {
+			return nil, err
+		}
+		rec := &TradeHistoryRecord{TxID: m.TxId, IsDelete: m.IsDelete, Seconds: m.Timestamp.Seconds, Nanos: m.Timestamp.Nanos}
+		if !m.IsDelete && len(m.Value) > 0 {
+			var t Trade
+			if err := json.Unmarshal(m.Value, &t); err == nil {
+				rec.Value = &t
+			}
+		}
+		records = append(records, rec)
+	}
+	return records, nil
+}
+
+// ===================== Punto de entrada =====================
 
 func main() {
 	cc, err := contractapi.NewChaincode(new(Contract))
@@ -757,101 +858,4 @@ func main() {
 	if err := cc.Start(); err != nil {
 		panic(fmt.Errorf("start chaincode: %w", err))
 	}
-}
-
-// -------- deletions (new) ---------
-// DeleteOffer permanently removes an offer (open or canceled) if owned by invoker and not filled.
-func (c *Contract) DeleteOffer(ctx contractapi.TransactionContextInterface, offerId string) error {
-	o, err := c.ReadOffer(ctx, offerId)
-	if err != nil {
-		return err
-	}
-	// filled offers can also be deleted now
-	seller, err := c.getAccount(ctx, o.Seller)
-	if err != nil {
-		return err
-	}
-	msp, err := invokerMSP(ctx)
-	if err != nil {
-		return err
-	}
-	if seller.OwnerMSP != msp {
-		return fmt.Errorf("permission denied: only seller owner can delete")
-	}
-	if err := ctx.GetStub().DelState(offerKey(offerId)); err != nil {
-		return err
-	}
-	_ = ctx.GetStub().SetEvent("OfferDeleted", mustJSON(map[string]any{"id": offerId}))
-	return nil
-}
-
-// DeleteDemand permanently removes a demand (open or canceled) if owned by invoker and not filled.
-func (c *Contract) DeleteDemand(ctx contractapi.TransactionContextInterface, demandId string) error {
-	d, err := c.ReadDemand(ctx, demandId)
-	if err != nil {
-		return err
-	}
-	// filled demands can also be deleted now
-	req, err := c.getAccount(ctx, d.Requester)
-	if err != nil {
-		return err
-	}
-	msp, err := invokerMSP(ctx)
-	if err != nil {
-		return err
-	}
-	if req.OwnerMSP != msp {
-		return fmt.Errorf("permission denied: only requester owner can delete")
-	}
-	if err := ctx.GetStub().DelState(demandKey(demandId)); err != nil {
-		return err
-	}
-	_ = ctx.GetStub().SetEvent("DemandDeleted", mustJSON(map[string]any{"id": demandId}))
-	return nil
-}
-
-// DeleteAccount removes an account if it has no open offers/demands referencing it. Balance is ignored.
-func (c *Contract) DeleteAccount(ctx contractapi.TransactionContextInterface, accountId string) error {
-	acc, err := c.getAccount(ctx, accountId)
-	if err != nil {
-		return err
-	}
-	msp, err := invokerMSP(ctx)
-	if err != nil {
-		return err
-	}
-	if acc.OwnerMSP != msp {
-		return fmt.Errorf("permission denied: only owner MSP can delete account")
-	}
-	iter, err := ctx.GetStub().GetStateByRange("", "")
-	if err != nil {
-		return err
-	}
-	defer iter.Close()
-	for iter.HasNext() {
-		kv, err := iter.Next()
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(kv.Key, "offer:") {
-			var o Offer
-			if json.Unmarshal(kv.Value, &o) == nil {
-				if o.Status == "open" && o.Seller == accountId {
-					return fmt.Errorf("account has open offer %s", o.ID)
-				}
-			}
-		} else if strings.HasPrefix(kv.Key, "demand:") {
-			var d Demand
-			if json.Unmarshal(kv.Value, &d) == nil {
-				if d.Status == "open" && d.Requester == accountId {
-					return fmt.Errorf("account has open demand %s", d.ID)
-				}
-			}
-		}
-	}
-	if err := ctx.GetStub().DelState(acctKey(accountId)); err != nil {
-		return err
-	}
-	_ = ctx.GetStub().SetEvent("AccountDeleted", mustJSON(map[string]any{"id": accountId}))
-	return nil
 }

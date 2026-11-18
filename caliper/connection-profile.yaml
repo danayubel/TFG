@@ -1,8 +1,6 @@
-# Shared connection profile (network topology only - no identities here, those live in
-# networkconfig.yaml per organization). Mirrors network/artifacts/connection.json /
-# app/server.js's fallback profile: localhost gRPC-TLS ports exposed by docker-compose,
-# absolute TLS CA paths so this resolves correctly no matter which directory Caliper is
-# invoked from.
+# Perfil de conexión compartido: solo la topología (las identidades están en networkconfig.yaml).
+# Es el mismo que network/artifacts/connection.json: puertos localhost con TLS y rutas absolutas
+# a los certificados, para que funcione desde cualquier directorio.
 name: marketplace-network
 version: "1.0.0"
 

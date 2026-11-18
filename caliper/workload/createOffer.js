@@ -5,23 +5,20 @@ const { WorkloadModuleBase } = require('@hyperledger/caliper-core');
 const ENERGY_TYPES = ['eolic', 'photovoltaic', 'hydro', 'biomass'];
 
 /**
- * Creates a fresh open offer per transaction as seller1 (must already exist on the
- * ledger - see README). Exercises CreateOffer including the sourceRef (Guarantee of
- * Origin / meter-reading reference) field, write-only, no shared hot key.
+ * Crea una oferta nueva por transacción a nombre de seller1, con sourceRef.
+ * Sin claves compartidas entre transacciones.
  */
 class CreateOfferWorkload extends WorkloadModuleBase {
     constructor() {
         super();
         this.txIndex = 0;
-        // Unique per process launch so re-running the benchmark never collides with
-        // offer ids created by a previous run against the same ledger.
+        // Sufijo aleatorio para no repetir IDs entre ejecuciones
         this.runId = Math.random().toString(36).slice(2, 8);
     }
 
     async initializeWorkloadModule(workerIndex, totalWorkers, roundIndex, roundArguments, sutAdapter, sutContext) {
         await super.initializeWorkloadModule(workerIndex, totalWorkers, roundIndex, roundArguments, sutAdapter, sutContext);
-        // Idempotent: fine if seller1 already exists on the ledger from prior runs/usage,
-        // anything else is a real setup problem and must not be hidden.
+        // Se crea seller1 si no existe (el error "exists" se ignora)
         try {
             await this.sutAdapter.sendRequests({
                 contractId: 'energy',

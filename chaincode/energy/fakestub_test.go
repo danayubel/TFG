@@ -1,12 +1,11 @@
 package main
 
-// Minimal in-memory fakes for shim.ChaincodeStubInterface and cid.ClientIdentity,
-// enough to unit-test the Contract's business logic without a live Fabric network.
+// Dobles en memoria de shim.ChaincodeStubInterface y cid.ClientIdentity para
+// probar el contrato sin red Fabric.
 //
-// Both fakes embed the real interface (as a nil value) so the struct satisfies the
-// full interface automatically; only the handful of methods the chaincode actually
-// calls are overridden with real in-memory behavior. Any other method would panic
-// on a nil-interface call if it were ever invoked — which the contract never does.
+// Las dos estructuras embeben la interfaz real sin inicializar, así cumplen la
+// interfaz completa. Solo se implementan los métodos que usa el chaincode; si se
+// llamara a otro, el test fallaría con un panic.
 
 import (
 	"fmt"
@@ -19,7 +18,7 @@ import (
 	"github.com/hyperledger/fabric-protos-go/ledger/queryresult"
 )
 
-// ---- shared ledger (state persists across the several "transactions" a test issues) ----
+// ---- ledger compartido (el estado se mantiene entre las transacciones de un test) ----
 
 type historyEntry struct {
 	txID     string
@@ -38,8 +37,7 @@ func NewFakeLedger() *FakeLedger {
 	return &FakeLedger{state: map[string][]byte{}, history: map[string][]historyEntry{}}
 }
 
-// NewStub starts a new simulated transaction against this ledger (fresh TxID/timestamp,
-// same underlying state) - mirrors how a fresh stub is handed to the chaincode per Fabric invocation.
+// NewStub simula una transacción nueva: TxID y marca de tiempo propios, mismo estado.
 func (l *FakeLedger) NewStub() *FakeStub {
 	l.txSeq++
 	return &FakeStub{ledger: l, txID: fmt.Sprintf("tx%04d", l.txSeq), seconds: 1700000000 + int64(l.txSeq)}
@@ -112,7 +110,7 @@ func (s *FakeStub) SetEvent(name string, payload []byte) error {
 	return nil
 }
 
-// ---- iterators ----
+// ---- iteradores ----
 
 type fakeStateIterator struct {
 	kvs []*queryresult.KV
@@ -146,7 +144,7 @@ func (it *fakeHistoryIterator) Next() (*queryresult.KeyModification, error) {
 	return m, nil
 }
 
-// ---- client identity ----
+// ---- identidad del cliente ----
 
 type FakeClientIdentity struct {
 	cid.ClientIdentity
@@ -155,10 +153,9 @@ type FakeClientIdentity struct {
 
 func (f *FakeClientIdentity) GetMSPID() (string, error) { return f.mspID, nil }
 
-// ---- test-only helpers ----
+// ---- utilidades de test ----
 
-// errContains checks that err is non-nil and its message contains want (case-insensitive
-// substring). Used everywhere instead of exact string matching so tests don't get brittle.
+// errContains comprueba que hay error y que su mensaje contiene want (sin distinguir mayúsculas).
 func errContains(err error, want string) bool {
 	if err == nil {
 		return false

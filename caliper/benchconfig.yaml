@@ -1,6 +1,5 @@
-# Benchmark rounds for the energy marketplace chaincode. Rates are intentionally modest
-# (a 3-peer Raft network on a single dev machine, not a production cluster) - scale
-# test.workers.number and each round's rateControl.opts.tps up once this runs cleanly.
+# Rondas del benchmark del chaincode energy. Las tasas son bajas a propósito porque toda la
+# red corre en una sola máquina; se pueden subir workers.number y opts.tps poco a poco.
 test:
   workers:
     number: 2

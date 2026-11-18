@@ -3,16 +3,14 @@
 const { WorkloadModuleBase } = require('@hyperledger/caliper-core');
 
 /**
- * Registers a fresh buyer account per transaction (write-only, no dependency on prior
- * ledger state, no shared "hot" key across workers) - a baseline write-throughput
- * measurement for the marketplace chaincode.
+ * Registra una cuenta compradora nueva por transacción. Es la medida base de
+ * escritura: no hay ninguna clave compartida entre transacciones.
  */
 class RegisterAccountWorkload extends WorkloadModuleBase {
     constructor() {
         super();
         this.txIndex = 0;
-        // Unique per process launch so re-running the benchmark against the same,
-        // already-populated ledger never collides with IDs from a previous run.
+        // Sufijo aleatorio para no repetir IDs entre ejecuciones
         this.runId = Math.random().toString(36).slice(2, 8);
     }
 

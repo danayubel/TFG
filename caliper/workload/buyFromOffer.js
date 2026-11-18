@@ -3,25 +3,16 @@
 const { WorkloadModuleBase } = require('@hyperledger/caliper-core');
 
 const POOL_SIZE = 5;
-const OFFER_KWH = 1000000; // large enough that no worker can ever exhaust an offer mid-round
+const OFFER_KWH = 1000000; // suficiente para que ninguna oferta se agote durante la ronda
 const PRICE_CENTS = 10;
 
 /**
- * Buys 1 kWh from a small pool of pre-created offers, round-robin, using a dedicated
- * per-worker funded buyer account. This is the deliberate "hot key" write workload:
- * every call from a given worker writes to that SAME buyer account's balance, so under
- * open-loop concurrent load (Caliper's fixed-rate control keeps submitting at the
- * target TPS without waiting for prior calls to commit) several in-flight transactions
- * routinely read that account at the same version and race to commit.
- *
- * Expect a real, non-trivial failure rate here with status MVCC_READ_CONFLICT - this is
- * NOT a bug. It is Hyperledger Fabric's optimistic concurrency control doing exactly its
- * job: only the first writer to a key within a block-cut window is validated, the rest
- * are correctly rejected rather than silently corrupting the balance (contrast with the
- * self-trade bug in chaincode/energy/energy_test.go, which corrupted the balance instead
- * of merely failing). It quantifies a real tradeoff worth discussing in the memoria: a
- * marketplace with popular accounts/offers will see write throughput bounded by
- * per-key contention, not just raw peer/orderer capacity.
+ * Compra 1 kWh, por turnos, de un conjunto de 5 ofertas creadas al inicio.
+ * Cada worker usa su propia cuenta compradora (bench-buyer-w<n>), pero todas las
+ * compras pagan a la misma cuenta vendedora (seller1). Con control de tasa fijo,
+ * Caliper envía sin esperar a que confirmen las anteriores, así que varias
+ * transacciones leen la misma versión de esas cuentas y la mayoría se invalida
+ * con MVCC_READ_CONFLICT. La contención se busca a propósito.
  */
 class BuyFromOfferWorkload extends WorkloadModuleBase {
     constructor() {
@@ -29,6 +20,9 @@ class BuyFromOfferWorkload extends WorkloadModuleBase {
         this.txIndex = 0;
         this.offerIds = [];
         this.buyerId = '';
+        // Sufijo por ejecución: las ofertas de una ejecución anterior pueden estar canceladas
+        // (la app cancela las ofertas abiertas al arrancar)
+        this.runId = Math.random().toString(36).slice(2, 8);
     }
 
     async initializeWorkloadModule(workerIndex, totalWorkers, roundIndex, roundArguments, sutAdapter, sutContext) {
@@ -53,11 +47,9 @@ class BuyFromOfferWorkload extends WorkloadModuleBase {
             readOnly: false,
         }));
 
-        // Real failures here must NOT be swallowed: an offer id silently missing from the
-        // chain but still added to the round-robin pool below would surface later as a
-        // confusing "offer not found" error during the timed round instead of here, at setup.
+        // Solo se ignora "exists"; cualquier otro error tiene que salir aquí y no en mitad de la ronda
         for (let i = 0; i < POOL_SIZE; i++) {
-            const offerId = `bench-pool-w${this.workerIndex}-${i}`;
+            const offerId = `bench-pool-${this.runId}-w${this.workerIndex}-${i}`;
             await ignoringAlreadyExists(() => this.sutAdapter.sendRequests({
                 contractId: 'energy',
                 contractFunction: 'Contract:CreateOffer',
@@ -84,8 +76,7 @@ class BuyFromOfferWorkload extends WorkloadModuleBase {
     }
 }
 
-// Swallows only "already exists" rejections (expected on a second run against the same
-// ledger); anything else is a real problem and must not be hidden from the caller.
+// Ignora solo el error "exists" (normal si se repite la prueba sobre el mismo ledger)
 async function ignoringAlreadyExists(fn) {
     try {
         await fn();

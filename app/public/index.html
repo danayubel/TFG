@@ -197,7 +197,7 @@
         </div>
       </header>
       <div class="wrap">
-        <!-- OVERVIEW -->
+        <!-- RESUMEN -->
         <section id="tab-overview" class="panel">
           <h2>Resumen</h2>
           <div class="stat-strip">
@@ -221,7 +221,7 @@
           </div>
         </section>
 
-        <!-- OFFERS -->
+        <!-- OFERTAS -->
         <section id="tab-offers" class="panel hidden">
           <h2>Ofertas</h2>
           <div id="offers-supported" class="hidden">
@@ -244,7 +244,7 @@
           </div>
         </section>
 
-        <!-- DEMANDS -->
+        <!-- DEMANDAS -->
         <section id="tab-demands" class="panel hidden">
           <h2>Demandas</h2>
           <div style="display:flex; justify-content:flex-end; margin-bottom:10px;"><button class="btn primary" id="btn-open-demand-modal-2">Crear demanda</button></div>
@@ -254,7 +254,7 @@
           </table>
         </section>
 
-        <!-- Explorer: audit trail (history) -->
+        <!-- HISTORIAL (auditoría) -->
         <section id="tab-explorer" class="panel hidden">
           <h2>Historial &amp; verificación</h2>
           <div class="muted" style="margin-bottom:14px;">Consulta el histórico inmutable de una oferta o de un trade tal y como quedó registrado en el ledger.</div>
@@ -281,10 +281,10 @@
     </main>
   </div>
 
-  <!-- Shared datalist for existing accounts -->
+  <!-- Lista de cuentas compartida por los formularios -->
   <datalist id="accounts-list"></datalist>
 
-  <!-- Account Modal -->
+  <!-- Modal: nueva cuenta -->
   <div class="modal" id="modal-account">
     <div class="box">
       <h3>Nuevo usuario</h3>
@@ -311,7 +311,7 @@
     </div>
   </div>
 
-  <!-- Offer Modal -->
+  <!-- Modal: nueva oferta -->
   <div class="modal" id="modal-offer">
     <div class="box">
       <h3>Crear oferta</h3>
@@ -358,7 +358,7 @@
     </div>
   </div>
 
-  <!-- Demand Modal -->
+  <!-- Modal: nueva demanda -->
   <div class="modal" id="modal-demand">
     <div class="box">
       <h3>Crear demanda</h3>
@@ -401,7 +401,7 @@
     </div>
   </div>
 
-  <!-- Buy Modal -->
+  <!-- Modal: compra -->
   <div class="modal" id="modal-buy">
     <div class="box">
       <h3>Comprar energía</h3>
@@ -441,8 +441,8 @@
   async function api(path, opts={}){ const r = await fetch(path, { headers:{'Content-Type':'application/json'}, ...opts }); if(!r.ok){ let txt=''; try{ txt=await r.text(); }catch{} throw new Error(txt||`${r.status}`); } return r.json(); }
   const fmtEur = (cents)=> `€ ${(Number(cents||0)/100).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2})}`;
 
-  // Traduce errores técnicos (Fabric/chaincode, a menudo repetidos 3 veces, uno por peer)
-  // a mensajes en español que expliquen a alguien sin conocimientos por qué falló la acción.
+  // Traduce los errores del chaincode y del backend a mensajes en español.
+  // Gana la primera regla que coincide.
   const ERROR_RULES = [
     [/not allowed to sell/i, 'Esa cuenta es compradora (o no puede vender) y no puede crear ofertas.'],
     [/not allowed to buy/i, 'Esa cuenta no tiene permiso para comprar (es una cuenta vendedora).'],
@@ -473,9 +473,9 @@
   ];
   function friendlyError(raw){
     let msg = String(raw ?? '').trim();
-    // Las respuestas de nuestra API llegan como {"error":"..."} — desenvolver primero.
+    // La API devuelve {"error":"..."}: primero se saca el mensaje
     try { const j = JSON.parse(msg); if (j && typeof j.error === 'string') msg = j.error; } catch {}
-    // Fabric repite el mismo mensaje de error una vez por cada peer endorser; quedarnos con uno.
+    // Fabric repite el error una vez por cada peer que endosa: se deja uno solo
     const perPeer = [...msg.matchAll(/message=([^\n]+)/g)];
     if (perPeer.length){ msg = [...new Set(perPeer.map(m=>m[1].trim()))].join(' / '); }
     msg = msg.replace(/^Error:\s*/i, '');
@@ -567,8 +567,8 @@
     }
   }
 
-  // Roles que pueden realmente completar cada acción — se usa solo para avisar en la etiqueta,
-  // no se ocultan el resto de cuentas por si el usuario quiere verlas igualmente.
+  // Qué roles pueden hacer cada acción. Solo se usa para avisar en el desplegable;
+  // las demás cuentas se siguen mostrando.
   const ROLE_HINTS = {
     '#offer-seller': r => r==='seller' || r==='client',
     '#demand-requester': r => r==='buyer' || r==='client',
@@ -617,18 +617,18 @@
   function printJson(sel, data){ const el=$(sel); if(el) el.textContent = JSON.stringify(data, null, 2); }
 
   function bindEvents(){
-    // Tabs
+    // Pestañas
     $$('.tab').forEach(tab=>tab.addEventListener('click',()=>{
       $$('.tab').forEach(t=>t.classList.remove('active')); tab.classList.add('active');
       const name=tab.dataset.tab; ['overview','offers','demands','explorer'].forEach(k=>{ const sec=$(`#tab-${k}`); if(sec) sec.classList.toggle('hidden', k!==name); });
     }));
-    // Open modals
+    // Abrir modales
     $('#btn-open-account-modal')?.addEventListener('click',()=>openModal('#modal-account'));
     ['#btn-open-offer-modal','#btn-open-offer-modal-2','#btn-open-offer-modal-3'].forEach(id=>$(id)?.addEventListener('click',()=>openModal('#modal-offer')));
     ['#btn-open-demand-modal','#btn-open-demand-modal-2'].forEach(id=>$(id)?.addEventListener('click',()=>openModal('#modal-demand')));
-    // Generic close buttons
+    // Botones de cerrar
     document.addEventListener('click', e => { const btn = e.target.closest('[data-close]'); if (btn) { closeModal(btn.getAttribute('data-close')); } });
-    // Create account
+    // Crear cuenta
     $('#btn-create-account')?.addEventListener('click', async () => {
       const id = $('#account-id').value.trim();
       const role = $('#account-role').value;
@@ -643,7 +643,7 @@
         closeModal('#modal-account');
       } catch (e) { toast(friendlyError(e.message), 'err'); }
     });
-    // Create offer
+    // Crear oferta
     $('#btn-create-offer')?.addEventListener('click', async () => {
       const id = $('#offer-id').value.trim();
       const seller = $('#offer-seller').value;
@@ -664,7 +664,7 @@
         closeModal('#modal-offer');
       } catch (e) { toast(friendlyError(e.message), 'err'); }
     });
-    // Create demand
+    // Crear demanda
     $('#btn-create-demand')?.addEventListener('click', async () => {
       const id = $('#demand-id').value.trim();
       const requester = $('#demand-requester').value;
@@ -685,9 +685,9 @@
         closeModal('#modal-demand');
       } catch (e) { toast(friendlyError(e.message), 'err'); }
     });
-    // Refresh
+    // Actualizar
     $('#btn-refresh')?.addEventListener('click', async () => { await renderAccounts(); await loadBalances(); await loadOffers(); await loadDemands(); toast('Actualizado'); });
-    // Create demo accounts
+    // Crear cuentas de demostración
     $('#btn-demo-accounts')?.addEventListener('click', async () => {
       await ensureServerDefaults();
       await renderAccounts();
@@ -695,14 +695,14 @@
       await loadBalances();
       toast('Cuentas demo listas');
     });
-    // Read single offer (degraded mode)
+    // Consultar una oferta (modo degradado)
     $('#btn-read-offer')?.addEventListener('click', async () => {
       const id = $('#read-offer-id').value.trim();
       if (!id) return toast('Indica un id de oferta', 'err');
       try { const o = await api(`/api/offer/${encodeURIComponent(id)}`); printJson('#read-offer-out', o); }
       catch (e) { printJson('#read-offer-out', { error: e.message }); }
     });
-    // Explorer: history lookups
+    // Historial: consultas por ID
     $('#btn-offer-history')?.addEventListener('click', async () => {
       const id = $('#ex-offerId').value.trim();
       if (!id) return toast('Indica un id de oferta', 'err');
@@ -715,14 +715,14 @@
       try { const h = await api(`/api/trades/history/${encodeURIComponent(id)}`); printJson('#ex-trade-out', h); }
       catch (e) { printJson('#ex-trade-out', { error: e.message }); }
     });
-    // Delegated actions
+    // Acciones de las filas de las tablas
     document.addEventListener('click', async e => {
       const acc = e.target.closest('[data-del]'); if (acc) { const id = acc.getAttribute('data-del'); if (confirm(`¿Eliminar la cuenta ${id}?`)) { try { await api(`/api/account/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Cuenta eliminada'); await renderAccounts(); populateAccountDatalist(); loadBalances(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
       const off = e.target.closest('[data-del-offer]'); if (off) { const id = off.getAttribute('data-del-offer'); if (confirm(`¿Eliminar la oferta ${id}?`)) { try { await api(`/api/offer/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Oferta eliminada'); await loadOffers(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
       const dem = e.target.closest('[data-del-demand]'); if (dem) { const id = dem.getAttribute('data-del-demand'); if (confirm(`¿Eliminar la demanda ${id}?`)) { try { await api(`/api/demand/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Demanda eliminada'); await loadDemands(); } catch (err) { toast(friendlyError(err.message), 'err'); } } }
       const buy = e.target.closest('[data-buy]'); if (buy) { const id = buy.getAttribute('data-buy'); $('#buy-offer-id').value = id; openModal('#modal-buy'); }
     });
-    // Execute buy
+    // Ejecutar la compra
     $('#btn-do-buy')?.addEventListener('click', async () => {
       const offerId = $('#buy-offer-id').value;
       const buyerId = $('#buy-buyer').value;

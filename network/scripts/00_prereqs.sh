@@ -2,7 +2,7 @@
 # ---------------------------------------------
 # 00_prereqs.sh
 # Comprueba que tienes todo listo para levantar la red y la app.
-# Nada raro: docker, compose, binarios de Fabric, configs y Node 18 para la API.
+# Nada raro: docker, compose, binarios de Fabric, configs y Node (para Caliper).
 # También te creo el connection.json si no existe para que la API no se queje.
 # ---------------------------------------------
 set -euo pipefail
@@ -74,27 +74,17 @@ say "Archivos de config…"
 [[ -f "$FABRIC_CFG_PATH/crypto-config.yaml" ]] || fail "Falta $FABRIC_CFG_PATH/crypto-config.yaml"
 ok "Configs presentes (configtx.yaml y crypto-config.yaml)"
 
-# --- Node.js para la API ---
-say "Node.js para la API (mejor 18 o más)…"
+# --- Node.js ---
+# La app corre en su propio contenedor (node:18), así que Node en el host solo hace falta para Caliper.
+say "Node.js en el host (solo para Caliper, 18 o más)…"
 SYS_NODE="$(command -v node || true)"
 SYS_VER=""; [[ -n "$SYS_NODE" ]] && SYS_VER="$($SYS_NODE -v 2>/dev/null || true)"
-[[ "$VERBOSE" = "1" ]] && echo "  Node por defecto: ${SYS_NODE:-no encontrado} ${SYS_VER}"
+[[ "$VERBOSE" = "1" ]] && echo "  Node en el host: ${SYS_NODE:-no encontrado} ${SYS_VER}"
 MAJOR=0; [[ -n "$SYS_VER" ]] && MAJOR="$(echo "$SYS_VER" | sed -E 's/^v([0-9]+).*$/\1/')"
-PREFERRED_NODE=""
-if [[ "$MAJOR" -lt 18 ]]; then
-  # Busco un Node 18 típico de nvm
-  if [[ -x "$HOME/.nvm/versions/node/v18.20.4/bin/node" ]]; then
-    PREFERRED_NODE="$HOME/.nvm/versions/node/v18.20.4/bin/node"
-  else
-    CANDIDATE="$(ls -1d $HOME/.nvm/versions/node/v18.* 2>/dev/null | head -n1 || true)"
-    [[ -n "$CANDIDATE" && -x "$CANDIDATE/bin/node" ]] && PREFERRED_NODE="$CANDIDATE/bin/node"
-  fi
-fi
-if [[ -n "$PREFERRED_NODE" ]]; then
-  warn "Tu Node por defecto es viejo. Usa este para la API: $PREFERRED_NODE ($($PREFERRED_NODE -v))"
-  [[ "$VERBOSE" = "1" ]] && echo "  Ejemplo: $PREFERRED_NODE $ROOT/app/server.js"
+if [[ "$MAJOR" -ge 18 ]]; then
+  ok "Node $SYS_VER OK"
 else
-  ok "Versiones de Node OK para tirar (o ya tienes >=18)"
+  warn "Node ${SYS_VER:-no instalado} en el host: la app funciona igual, pero Caliper necesita Node 18 o más (p. ej. con nvm)"
 fi
 
 # --- Imágenes de Docker (opcional) ---

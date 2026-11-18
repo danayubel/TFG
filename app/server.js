@@ -10,7 +10,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-// Toggle HTTP logs with env (disabled by default)
+// Log de peticiones HTTP (desactivado por defecto)
 const LOG_HTTP = process.env.LOG_HTTP === '1';
 if (LOG_HTTP) {
   app.use(morgan('dev'));
@@ -36,7 +36,7 @@ function firstExisting(paths){
 }
 
 function findIdentityPaths(orgBase){
-  // Prefer Admin@org, then fall back to first user dir
+  // Primero Admin@org; si no existe, el primer usuario que haya
   const baseUsers = path.join(ORGS, `peerOrganizations/${orgBase}/users`);
   const adminDir = path.join(baseUsers, `Admin@${orgBase}`);
   const adminSigncerts = path.join(adminDir, 'msp/signcerts');
@@ -48,7 +48,7 @@ function findIdentityPaths(orgBase){
     }
   } catch {}
   if(!signcertsDir || !keystoreDir){
-    // fallback to any user folder (e.g., User1@org)
+    // respaldo: cualquier carpeta de usuario (p. ej. User1@org)
     let userDir;
     try {
       const entries = fs.readdirSync(baseUsers).filter(n=>fs.statSync(path.join(baseUsers,n)).isDirectory());
@@ -72,7 +72,7 @@ function loadCCP() {
   } catch (e) {
     console.warn(`[ccp] Failed to read/parse ${CCP_PATH}: ${e}. Generating fallback profile.`);
   }
-  // Fallback static profile (localhost TLS, absolute crypto paths)
+  // Perfil estático de respaldo (puertos localhost con TLS y rutas absolutas)
   const base = '/home/daniel/TFGv11/config/crypto-config';
   return {
     name: 'marketplace-network',
@@ -174,37 +174,35 @@ async function evaluate(role, fcn, ...args) {
   }
 }
 
-// Helper: check if chaincode supports a function from metadata
+// Comprueba en los metadatos del contrato si existe una función
 async function supportsFcn(name){
   const bareName = name.includes(':') ? name.split(':').pop() : name;
   try { const meta = await evaluate('client', 'org.hyperledger.fabric:GetMetadata'); return JSON.stringify(meta).includes(`"${bareName}"`); } catch { return false; }
 }
 
-// --- Known accounts registry (ensure defaults & optional on-chain bootstrap) ---
+// --- Registro en memoria de las cuentas conocidas por la app (id -> rol) ---
 const KNOWN_ACCOUNTS = new Map();
 function addKnownAccount(id, role){ if(!id) return; const r=role||'client'; if(!KNOWN_ACCOUNTS.has(id)) KNOWN_ACCOUNTS.set(id,{id,role:r}); }
 function seedDefaults(){ ['buyer','seller','client'].forEach(r=> addKnownAccount(r+'1', r)); }
 seedDefaults();
 
-// Helper to check if an on-chain account already exists to avoid noisy endorsement errors
+// Comprueba si la cuenta ya existe en el ledger
 async function accountExists(id){
   try { await evaluate('buyer','Contract:GetBalance', id); return true; } catch { return false; }
 }
 
-// Quiet registration of defaults (skips if already present). Set QUIET_DEFAULTS=1 to disable attempts entirely.
+// Registra una cuenta de demostración si no existe. QUIET_DEFAULTS=1 lo desactiva.
 async function tryRegisterDefault(id, role, balanceCents){
-  if(process.env.QUIET_DEFAULTS === '1') return; // allow disabling via env
-  if(await accountExists(id)) return; // already on-chain, skip
+  if(process.env.QUIET_DEFAULTS === '1') return;
+  if(await accountExists(id)) return;
   try { await submit(role, 'Contract:RegisterAccount', id, role, String(balanceCents)); }
-  catch(e){
-    // If some other transient error (e.g. chaincode not ready yet) we ignore; we purposely avoided the 'exists' case above
-  }
+  catch(e){ /* p. ej. el chaincode aún no está listo; se ignora */ }
 }
 
-// Kick off background registration after small delay so network is presumably up (single attempt per account)
+// Se lanza unos segundos después de arrancar para dar tiempo a la red (un intento por cuenta)
 setTimeout(()=>{ tryRegisterDefault('buyer1','buyer',0); tryRegisterDefault('seller1','seller',0); tryRegisterDefault('client1','client',0); }, 2500);
 
-// Helper auto-fulfill demand using open offers <= max price (role aware)
+// Cubre una demanda con las ofertas abiertas compatibles, de la más barata a la más cara
 async function autoFulfillDemand({ demandId, requesterId, requesterRole, energyType, currency, kWh, maxPriceCents }) {
   let remaining = Number(kWh)||0; if(remaining<=0) return { matched:0, buys:[] };
   let openOffers=[];
@@ -225,7 +223,7 @@ async function autoFulfillDemand({ demandId, requesterId, requesterRole, energyT
   return { matched, remaining, buys };
 }
 
-// Helper to get role of a known account (defaults to client so it has broad perms)
+// Rol de una cuenta conocida (client si no se conoce)
 function roleOfAccount(id){ const acc = Array.from(KNOWN_ACCOUNTS.values()).find(a=>a.id===id); return acc?acc.role:'client'; }
 
 // API
@@ -235,19 +233,19 @@ app.get('/api/metadata', async (req,res)=>{
 app.get('/api/balance/:id', async (req,res)=>{
   try { const bal = await evaluate('buyer', 'Contract:GetBalance', req.params.id); res.json(bal); } catch(e){ res.status(500).json({error:String(e)}); }
 });
-// List accounts known to the app (with roles)
+// Cuentas conocidas por la app (no consulta el ledger)
 app.get('/api/accounts', async (req,res)=>{
   try { seedDefaults(); res.json(Array.from(KNOWN_ACCOUNTS.values())); } catch(e){ res.status(500).json({error:String(e)}); }
 });
 app.post('/api/account', async (req,res)=>{
   const {id, role, balanceCents} = req.body;
   try { const out = await submit(role||'client', 'Contract:RegisterAccount', id, role, String(balanceCents||0)); addKnownAccount(id, role); res.json(out); } catch(e){
-    // If already exists, still track it so UI can use it
+    // Si ya existía, se añade igualmente al registro para que la interfaz la muestre
     if(String(e).toLowerCase().includes('exists')){ addKnownAccount(id, role); return res.json({ ok:true, note:'already existed' }); }
     res.status(500).json({error:String(e)});
   }
 });
-// Delete account if supported by chaincode (supports /api/account/:id and /api/account?id=)
+// Borrado de cuenta (admite /api/account/:id y /api/account?id=)
 app.delete('/api/account/:id?', async (req,res)=>{
   const idRaw = req.params.id || req.query.id || (req.body && req.body.id) || '';
   const id = String(idRaw).trim();
@@ -267,7 +265,7 @@ app.delete('/api/account/:id?', async (req,res)=>{
   } catch(e){ res.status(500).json({error:String(e)}); }
 });
 app.post('/api/offer', async (req,res)=>{
-  // Accept both legacy and new body field names
+  // Se aceptan los dos nombres de campo que usa la interfaz
   const offerId = req.body.offerId || req.body.id;
   const sellerId = req.body.sellerId || req.body.seller;
   const energyType = req.body.energyType;
@@ -277,7 +275,7 @@ app.post('/api/offer', async (req,res)=>{
   const sourceRef = req.body.sourceRef || '';
   if(!offerId || !sellerId) return res.status(400).json({error:'offerId & sellerId required'});
   const sellerRole = roleOfAccount(sellerId);
-  // seller or client can create offers (and even buyer if desired)
+  // Firma la organización del rol de la cuenta vendedora
   const submitRole = sellerRole === 'seller' ? 'seller' : (sellerRole === 'client' ? 'client' : 'seller');
   try { const out = await submit(submitRole, 'Contract:CreateOffer', offerId, sellerId, energyType, currency, String(kWh), String(priceCents), String(sourceRef)); addKnownAccount(sellerId, sellerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
 });
@@ -300,9 +298,8 @@ app.get('/api/offers/history/:id', async (req,res)=>{
   try { const o = await evaluate('client', 'Contract:GetOfferHistory', req.params.id); res.json(o); } catch(e){ res.status(500).json({error:String(e)}); }
 });
 
-// New: Demands (allow buyer or client)
+// Demandas (cuentas buyer o client)
 app.post('/api/demand', async (req,res)=>{
-  // Normalize field names from UI
   const demandId = req.body.demandId || req.body.id;
   const requesterId = req.body.requesterId || req.body.requester;
   const energyType = req.body.energyType;
@@ -325,18 +322,24 @@ app.get('/api/demand/:id', async (req,res)=>{
 });
 app.post('/api/demand/cancel', async (req,res)=>{
   const { demandId } = req.body;
-  try { const out = await submit('buyer', 'Contract:CancelDemand', demandId); res.json(out); } catch(e){ res.status(500).json({error:String(e)}); }
+  try {
+    // Firma la organización de la cuenta que hizo la demanda (buyer o client)
+    let submitRole = 'buyer';
+    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester && roleOfAccount(d.requester)==='client') submitRole = 'client'; } catch{ /* se usa buyer */ }
+    const out = await submit(submitRole, 'Contract:CancelDemand', demandId);
+    res.json(out);
+  } catch(e){ res.status(500).json({error:String(e)}); }
 });
 app.get('/api/demands/open', async (req,res)=>{
   try { const list = await evaluate('client', 'Contract:ListOpenDemands'); res.json(list); } catch(e){ res.status(500).json({error:String(e)}); }
 });
 
-// New: Matching and Trades
+// Emparejamiento y trades
 app.post('/api/match', async (req,res)=>{
   const { tradeId, offerId, demandId, kWh } = req.body;
   try {
     let submitRole = 'buyer';
-    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{/* fall back to buyer */}
+    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }
     const out = await submit(submitRole, 'Contract:MatchOfferDemand', tradeId, offerId, demandId, String(kWh));
     res.json({ ...out, submitRole });
   } catch(e){ res.status(500).json({error:String(e)}); }
@@ -350,24 +353,25 @@ app.get('/api/trades/byAccount/:id', async (req,res)=>{
 app.get('/api/trades/history/:id', async (req,res)=>{
   try { const list = await evaluate('client', 'Contract:GetTradeHistory', req.params.id); res.json(list); } catch(e){ res.status(500).json({error:String(e)}); }
 });
-// Delete offer if supported by chaincode
+// Borrado de oferta (si el chaincode desplegado tiene DeleteOffer)
 app.delete('/api/offer/:id', async (req,res)=>{
   const id = String(req.params.id||'').trim();
   if(!id) return res.status(400).json({error:'id required'});
   try {
     const ok = await supportsFcn('Contract:DeleteOffer');
     if(ok){
-      // Determine seller to infer role (fallback seller)
+      // El rol se deduce de la cuenta vendedora
       let submitRole = 'seller';
-      try { const offer = await evaluate('client','Contract:ReadOffer', id); if(offer && offer.seller){ submitRole = roleOfAccount(offer.seller)==='client'?'client':'seller'; } } catch{/* ignore */}
-      try { await submit(submitRole,'Contract:DeleteOffer', id); } catch(e){ /* swallow not found / status errors */ }
+      try { const offer = await evaluate('client','Contract:ReadOffer', id); if(offer && offer.seller){ submitRole = roleOfAccount(offer.seller)==='client'?'client':'seller'; } } catch{ /* se usa seller */ }
+      try { await submit(submitRole,'Contract:DeleteOffer', id); }
+      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
     } else {
       return res.json({ ok:false, onChain:false, supported:false, message:'DeleteOffer not supported' });
     }
   } catch(e){ res.status(500).json({error:String(e)}); }
 });
-// Delete demand if supported by chaincode
+// Borrado de demanda (si el chaincode desplegado tiene DeleteDemand)
 app.delete('/api/demand/:id', async (req,res)=>{
   const id = String(req.params.id||'').trim();
   if(!id) return res.status(400).json({error:'id required'});
@@ -375,8 +379,9 @@ app.delete('/api/demand/:id', async (req,res)=>{
     const ok = await supportsFcn('Contract:DeleteDemand');
     if(ok){
       let submitRole = 'buyer';
-      try { const d = await evaluate('client','Contract:ReadDemand', id); if(d && d.requester){ const r=roleOfAccount(d.requester); submitRole = r==='client'?'client':'buyer'; } } catch{/* ignore */}
-      try { await submit(submitRole,'Contract:DeleteDemand', id); } catch(e){ }
+      try { const d = await evaluate('client','Contract:ReadDemand', id); if(d && d.requester){ const r=roleOfAccount(d.requester); submitRole = r==='client'?'client':'buyer'; } } catch{ /* se usa buyer */ }
+      try { await submit(submitRole,'Contract:DeleteDemand', id); }
+      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
     } else {
       return res.json({ ok:false, onChain:false, supported:false, message:'DeleteDemand not supported' });
@@ -390,67 +395,55 @@ app.get('/api/capabilities', async (req,res)=>{
     res.json({ deleteOffer, deleteDemand });
   } catch(e){ res.status(500).json({error:String(e)}); }
 });
-// UI
+// Interfaz: cualquier otra ruta devuelve la SPA
 app.get('*', (req,res)=>{
   res.sendFile(path.join(__dirname, 'public/index.html'));
 });
 
+// Al arrancar se cancelan las ofertas y demandas que quedaron abiertas de la sesión
+// anterior. Se cancelan (no se borran) para que sigan siendo consultables en el
+// ledger. SKIP_PURGE=1 lo desactiva.
 async function purgeMarketplace(){
-  if(process.env.SKIP_PURGE==='1') { console.log('[purge] skipped (SKIP_PURGE=1)'); return; }
+  if(process.env.SKIP_PURGE==='1') { console.log('[purge] omitida (SKIP_PURGE=1)'); return; }
   const LOG = process.env.LOG_PURGE==='1';
-  const maxRetries = parseInt(process.env.PURGE_RETRIES||'12',10); // ~24s if interval=2s
+  const maxRetries = parseInt(process.env.PURGE_RETRIES||'12',10); // unos 24 s con intervalos de 2 s
   const intervalMs = parseInt(process.env.PURGE_INTERVAL_MS||'2000',10);
-  let supportsDeleteOffer=false, supportsDeleteDemand=false, supportsCancelOffer=false, supportsCancelDemand=false;
   let offers=[], demands=[]; let ready=false; let attempt=0;
+  // Se reintenta hasta que el chaincode responde
   while(attempt<maxRetries && !ready){
     attempt++;
     try {
-      supportsDeleteOffer = await supportsFcn('Contract:DeleteOffer');
-      supportsDeleteDemand = await supportsFcn('Contract:DeleteDemand');
-      supportsCancelOffer = await supportsFcn('Contract:CancelOffer');
-      supportsCancelDemand = await supportsFcn('Contract:CancelDemand');
-      try { offers = await evaluate('client','Contract:ListOpenOffers'); } catch(e){ if(LOG) console.log('[purge] ListOpenOffers fail', String(e)); }
-      try { demands = await evaluate('client','Contract:ListOpenDemands'); } catch(e){ if(LOG) console.log('[purge] ListOpenDemands fail', String(e)); }
+      offers = await evaluate('client','Contract:ListOpenOffers');
+      demands = await evaluate('client','Contract:ListOpenDemands');
       if(Array.isArray(offers) && Array.isArray(demands)) ready=true; else throw new Error('lists not ready');
     } catch(e){
-      if(LOG) console.log('[purge] attempt', attempt, 'err', String(e));
-      if(attempt>=maxRetries){ console.log('[purge] giving up:', String(e)); break; }
+      if(LOG) console.log('[purge] intento', attempt, 'error', String(e));
+      if(attempt>=maxRetries){ console.log('[purge] sin respuesta del chaincode:', String(e)); break; }
       await new Promise(r=>setTimeout(r, intervalMs));
     }
   }
   if(!ready){ return; }
-  let delOffers=0, delDemands=0;
-  if(Array.isArray(offers)){
-    for(const o of offers){
-      try {
-        if(supportsDeleteOffer){
-          const sellerRole = (o && o.seller && o.seller.toLowerCase().includes('client')) ? 'client':'seller';
-          await submit(sellerRole,'Contract:DeleteOffer', o.id);
-        } else if(supportsCancelOffer){
-          await submit('seller','Contract:CancelOffer', o.id);
-        }
-        delOffers++;
-      } catch(e){ if(LOG) console.log('[purge] offer', o.id, 'err', String(e)); }
-    }
+  let nOffers=0, nDemands=0;
+  for(const o of offers){
+    try {
+      const role = roleOfAccount(o.seller)==='client' ? 'client' : 'seller';
+      await submit(role,'Contract:CancelOffer', o.id);
+      nOffers++;
+    } catch(e){ if(LOG) console.log('[purge] oferta', o.id, 'error', String(e)); }
   }
-  if(Array.isArray(demands)){
-    for(const d of demands){
-      try {
-        if(supportsDeleteDemand){
-          const reqRole = (d && d.requester && d.requester.toLowerCase().includes('client')) ? 'client':'buyer';
-          await submit(reqRole,'Contract:DeleteDemand', d.id);
-        } else if(supportsCancelDemand){
-          await submit('buyer','Contract:CancelDemand', d.id);
-        }
-        delDemands++;
-      } catch(e){ if(LOG) console.log('[purge] demand', d.id, 'err', String(e)); }
-    }
+  for(const d of demands){
+    try {
+      const role = roleOfAccount(d.requester)==='client' ? 'client' : 'buyer';
+      await submit(role,'Contract:CancelDemand', d.id);
+      nDemands++;
+    } catch(e){ if(LOG) console.log('[purge] demanda', d.id, 'error', String(e)); }
   }
-  console.log(`[purge] offers:${delOffers} demands:${delDemands} (deleteOffer=${supportsDeleteOffer} deleteDemand=${supportsDeleteDemand})`);
+  console.log(`[purge] ofertas canceladas: ${nOffers}, demandas canceladas: ${nDemands}`);
 }
 
 const PORT = process.env.PORT || 5173;
-(async () => {
-  await purgeMarketplace();
-  app.listen(PORT, ()=> console.log(`App on http://localhost:${PORT}`));
-})();
+app.listen(PORT, ()=> {
+  console.log(`App on http://localhost:${PORT}`);
+  // La purga va en segundo plano para no retrasar el arranque si hay muchas ofertas abiertas
+  purgeMarketplace().catch(e=> console.log('[purge] error:', String(e)));
+});

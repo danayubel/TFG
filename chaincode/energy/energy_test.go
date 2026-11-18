@@ -1,17 +1,15 @@
 package main
 
-// Unit tests for the energy marketplace chaincode business logic, run entirely
-// in-memory against fakestub_test.go (no Fabric network required):
+// Pruebas unitarias del chaincode energy. Se ejecutan en memoria contra el stub
+// simulado de fakestub_test.go, sin red Fabric:
 //
 //	go test ./...
 //
-// Two tests are explicit regressions for a critical bug found and fixed during
-// review: a "client"-role account (buyer+seller in one) could buy its own offer
-// or match its own demand, and because BuyFromOffer/MatchOfferDemand read the
-// buyer and seller Account as two independent copies of the *same* ledger entry
-// and PutState both, the second write silently clobbered the first — minting
-// free balance on every self-trade. See TestBuyFromOffer_RejectsSelfTrade and
-// TestMatchOfferDemand_RejectsSelfMatch.
+// TestBuyFromOffer_RejectsSelfTrade y TestMatchOfferDemand_RejectsSelfMatch son
+// pruebas de regresión de un fallo encontrado durante el desarrollo: una cuenta
+// "client" podía comprarse su propia oferta (o cruzarla con su propia demanda).
+// Como comprador y vendedor se leían como dos copias de la misma cuenta y se
+// escribían las dos, la segunda escritura pisaba a la primera y el saldo subía.
 
 import (
 	"encoding/json"
@@ -26,8 +24,8 @@ const (
 	clientMSP = "ClientMSP"
 )
 
-// ctxAs starts a fresh simulated transaction (its own TxID/timestamp) signed by mspID,
-// sharing the ledger's persistent state with every other ctxAs call against the same ledger.
+// ctxAs simula una transacción nueva (con su TxID y marca de tiempo) firmada por mspID.
+// Todas las llamadas sobre el mismo FakeLedger comparten el estado.
 func ctxAs(l *FakeLedger, mspID string) contractapi.TransactionContextInterface {
 	tctx := &contractapi.TransactionContext{}
 	tctx.SetStub(l.NewStub())
@@ -35,8 +33,7 @@ func ctxAs(l *FakeLedger, mspID string) contractapi.TransactionContextInterface 
 	return tctx
 }
 
-// newEnv seeds a ledger with the three standard demo accounts and returns the contract,
-// the ledger, and each account's starting balance for convenience in assertions.
+// newEnv crea un ledger con las tres cuentas de prueba (buyer1, seller1 y client1).
 func newEnv(t *testing.T) (*Contract, *FakeLedger) {
 	t.Helper()
 	c := &Contract{}
@@ -135,7 +132,7 @@ func TestCreateOffer_Success_WithoutSourceRef_OmittedFromJSON(t *testing.T) {
 	}
 	b, _ := json.Marshal(o)
 	if jsonHasField(b, "sourceRef") {
-		t.Fatalf("expected sourceRef to be omitted from JSON when empty (backward compatibility), got %s", b)
+		t.Fatalf("expected sourceRef to be omitted from JSON when empty, got %s", b)
 	}
 }
 
@@ -184,7 +181,7 @@ func TestCreateOffer_BuyerAccountNotAllowedToSell(t *testing.T) {
 
 func TestCreateOffer_WrongInvokerMSPRejected(t *testing.T) {
 	c, l := newEnv(t)
-	// seller1's real owner is SellerMSP; invoking as BuyerMSP must be rejected.
+	// seller1 pertenece a SellerMSP: si firma BuyerMSP se rechaza.
 	err := c.CreateOffer(ctxAs(l, buyerMSP), "o1", "seller1", "eolic", "EUR", 10, 50, "")
 	if !errContains(err, "permission denied") {
 		t.Fatalf("expected permission denied, got %v", err)
@@ -301,7 +298,7 @@ func TestBuyFromOffer_Success_FullFill_MarksOfferFilled(t *testing.T) {
 	if o.RemainingKWh != 0 || o.Status != "filled" {
 		t.Fatalf("unexpected offer state after full buy: %+v", o)
 	}
-	// A trade record must exist, keyed by the transaction's TxID.
+	// Debe existir el trade, con el TxID como identificador.
 	trades, err := c.ListTradesByAccount(ctxAs(l, buyerMSP), "buyer1")
 	if err != nil || len(trades) != 1 {
 		t.Fatalf("ListTradesByAccount: trades=%v err=%v", trades, err)
@@ -383,12 +380,9 @@ func TestBuyFromOffer_OfferNotFound(t *testing.T) {
 	}
 }
 
-// Regression test for a critical bug: a "client" account (buyer+seller in one) could
-// create an offer for itself and then buy it, and the buyer/seller balance updates -
-// each computed from an independent copy of the same underlying account - clobbered
-// each other on write, leaving the account with FREE money equal to the trade total.
-// This must be rejected outright, and the balance must not move at all.
-func TestBuyFromOffer_RejectsSelfTrade_RegressionForMoneyMintBug(t *testing.T) {
+// Regresión del autocomercio: client1 publica una oferta e intenta comprarla.
+// Se tiene que rechazar y el saldo no puede cambiar.
+func TestBuyFromOffer_RejectsSelfTrade(t *testing.T) {
 	c, l := newEnv(t)
 	balBefore, err := c.GetBalance(ctxAs(l, clientMSP), "client1")
 	if err != nil {
@@ -406,11 +400,11 @@ func TestBuyFromOffer_RejectsSelfTrade_RegressionForMoneyMintBug(t *testing.T) {
 		t.Fatalf("GetBalance: %v", err)
 	}
 	if balAfter != balBefore {
-		t.Fatalf("SECURITY REGRESSION: balance changed from %d to %d on a rejected self-trade (money was minted)", balBefore, balAfter)
+		t.Fatalf("balance changed from %d to %d on a rejected self-trade", balBefore, balAfter)
 	}
 	o, _ := c.ReadOffer(ctxAs(l, clientMSP), "self-o1")
 	if o.RemainingKWh != 10 || o.Status != "open" {
-		t.Fatalf("offer should be untouched by the rejected self-trade, got %+v", o)
+		t.Fatalf("offer should not change after a rejected self-trade, got %+v", o)
 	}
 }
 
@@ -435,7 +429,7 @@ func TestMatchOfferDemand_Success(t *testing.T) {
 		t.Fatalf("offer remaining = %d, want 4", o.RemainingKWh)
 	}
 	if d.RemainingKWh != 4 {
-		t.Fatalf("demand remaining = %d, want 4 (this is the flow that used to never update the demand at all)", d.RemainingKWh)
+		t.Fatalf("demand remaining = %d, want 4", d.RemainingKWh)
 	}
 	trade, err := c.ReadTrade(ctxAs(l, buyerMSP), "trade-1")
 	if err != nil {
@@ -482,16 +476,16 @@ func TestMatchOfferDemand_WrongInvokerMSPRejected(t *testing.T) {
 	if err := c.CreateDemand(ctxAs(l, buyerMSP), "d1", "buyer1", "hydro", "EUR", 10, 50); err != nil {
 		t.Fatalf("CreateDemand: %v", err)
 	}
-	// Must be invoked as the DEMAND owner's MSP (buyer), not the offer/seller's.
+	// Tiene que firmar el MSP dueño de la demanda (buyer), no el del vendedor.
 	err := c.MatchOfferDemand(ctxAs(l, sellerMSP), "trade-1", "o1", "d1", 5)
 	if !errContains(err, "permission denied") {
 		t.Fatalf("expected permission denied, got %v", err)
 	}
 }
 
-// Regression test for the same money-mint bug pattern reachable via the matching flow:
-// a "client" account matching its own offer against its own demand.
-func TestMatchOfferDemand_RejectsSelfMatch_RegressionForMoneyMintBug(t *testing.T) {
+// Regresión del autocomercio por la vía del emparejamiento: client1 cruza su
+// propia oferta con su propia demanda.
+func TestMatchOfferDemand_RejectsSelfMatch(t *testing.T) {
 	c, l := newEnv(t)
 	if err := c.CreateOffer(ctxAs(l, clientMSP), "self-o1", "client1", "hydro", "EUR", 10, 40, ""); err != nil {
 		t.Fatalf("CreateOffer: %v", err)
@@ -506,7 +500,7 @@ func TestMatchOfferDemand_RejectsSelfMatch_RegressionForMoneyMintBug(t *testing.
 	}
 	balAfter, _ := c.GetBalance(ctxAs(l, clientMSP), "client1")
 	if balAfter != balBefore {
-		t.Fatalf("SECURITY REGRESSION: balance changed from %d to %d on a rejected self-match (money was minted)", balBefore, balAfter)
+		t.Fatalf("balance changed from %d to %d on a rejected self-match", balBefore, balAfter)
 	}
 }
 
@@ -569,7 +563,7 @@ func TestGetOfferHistory_TracksCreationAndDeletion(t *testing.T) {
 	if len(hist) != 2 {
 		t.Fatalf("history length = %d, want 2 (create + delete)", len(hist))
 	}
-	// Newest first: the delete record has no Value and must not crash serialization.
+	// El más reciente va primero: el registro del borrado no lleva Value.
 	if !hist[0].IsDelete || hist[0].Value != nil {
 		t.Fatalf("newest record should be the delete with a nil Value, got %+v", hist[0])
 	}
