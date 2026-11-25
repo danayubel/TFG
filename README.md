@@ -79,4 +79,3 @@ network/scripts/    scripts de despliegue numerados
 
 - Puertos ocupados: liberar 7050–9050, 7051, 8051, 9051 y 5173, o cambiarlos en docker-compose.
 - La app no conecta: comprobar con `docker ps` que los contenedores están `healthy` y ver `docker logs app`.
-- Las rutas absolutas de `caliper/*.yaml` y el perfil de respaldo de `server.js` asumen que el proyecto está en `/home/daniel/TFGv11`.

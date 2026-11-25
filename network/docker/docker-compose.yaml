@@ -296,7 +296,7 @@ services:
     profiles: ["app"]
     network_mode: host
     user: "1000:1000"
-    working_dir: /home/daniel/TFGv11/app
+    working_dir: /srv/tfg/app
     environment:
       - PORT=${PORT:-5173}
       - CHANNEL=${CHANNEL:-marketplace}
@@ -307,7 +307,7 @@ services:
       - HOME=/tmp
     command: ["sh", "-c", "[ -d node_modules ] || npm ci --silent; exec node server.js"]
     volumes:
-      - ../..:/home/daniel/TFGv11
+      - ../..:/srv/tfg
     restart: unless-stopped
     healthcheck:
       # /api/accounts no consulta el ledger: comprueba que el servidor responde sin cargar la red

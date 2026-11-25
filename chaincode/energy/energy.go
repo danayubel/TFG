@@ -157,6 +157,12 @@ func (c *Contract) RegisterAccount(ctx contractapi.TransactionContextInterface, 
 	return nil
 }
 
+// ReadAccount devuelve la cuenta completa (rol, saldo y organización propietaria).
+// El backend la usa para saber con qué organización firmar cuando no conoce la cuenta.
+func (c *Contract) ReadAccount(ctx contractapi.TransactionContextInterface, accountId string) (*Account, error) {
+	return c.getAccount(ctx, accountId)
+}
+
 // GetBalance devuelve el saldo de una cuenta en céntimos.
 func (c *Contract) GetBalance(ctx contractapi.TransactionContextInterface, accountId string) (int64, error) {
 	a, err := c.getAccount(ctx, accountId)
@@ -633,8 +639,9 @@ func (c *Contract) BuyFromOffer(ctx contractapi.TransactionContextInterface, off
 	if err := c.put(ctx, tradeKey(tradeId), tr); err != nil {
 		return err
 	}
-	_ = ctx.GetStub().SetEvent("TradeExecuted", mustJSON(map[string]any{"offerId": offerId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total}))
-	_ = ctx.GetStub().SetEvent("OfferUpdated", mustJSON(map[string]any{"id": offerId, "remainingKWh": o.RemainingKWh, "status": o.Status}))
+	// Fabric guarda un solo evento por transacción (un segundo SetEvent sustituye al primero),
+	// así que el evento lleva también el nuevo estado de la oferta.
+	_ = ctx.GetStub().SetEvent("TradeExecuted", mustJSON(map[string]any{"tradeId": tradeId, "offerId": offerId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total, "offerRemainingKWh": o.RemainingKWh, "offerStatus": o.Status}))
 	return nil
 }
 
@@ -732,9 +739,8 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if err := c.put(ctx, tradeKey(tradeId), tr); err != nil {
 		return err
 	}
-	_ = ctx.GetStub().SetEvent("TradeCreated", mustJSON(map[string]any{"tradeId": tradeId, "offerId": offerId, "demandId": demandId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total}))
-	_ = ctx.GetStub().SetEvent("OfferUpdated", mustJSON(map[string]any{"id": offerId, "remainingKWh": o.RemainingKWh, "status": o.Status}))
-	_ = ctx.GetStub().SetEvent("DemandUpdated", mustJSON(map[string]any{"id": demandId, "remainingKWh": d.RemainingKWh, "status": d.Status}))
+	// Un solo evento por transacción: incluye el estado nuevo de la oferta y de la demanda
+	_ = ctx.GetStub().SetEvent("TradeCreated", mustJSON(map[string]any{"tradeId": tradeId, "offerId": offerId, "demandId": demandId, "buyer": buyer.ID, "seller": seller.ID, "kWh": kWh, "totalCents": total, "offerRemainingKWh": o.RemainingKWh, "offerStatus": o.Status, "demandRemainingKWh": d.RemainingKWh, "demandStatus": d.Status}))
 	return nil
 }
 

@@ -1,6 +1,6 @@
 # Perfil de conexión compartido: solo la topología (las identidades están en networkconfig.yaml).
-# Es el mismo que network/artifacts/connection.json: puertos localhost con TLS y rutas absolutas
-# a los certificados, para que funcione desde cualquier directorio.
+# Es el mismo que network/artifacts/connection.json: puertos localhost con TLS y rutas relativas
+# a los certificados (relativas a la carpeta caliper/, desde donde se lanza el benchmark).
 name: marketplace-network
 version: "1.0.0"
 
@@ -29,7 +29,7 @@ orderers:
       hostnameOverride: orderer1.etsi.com
       request-timeout: 120001
     tlsCACerts:
-      path: /home/daniel/TFGv11/config/crypto-config/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
+      path: ../config/crypto-config/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem
 
 peers:
   peer0.buyer.etsi.com:
@@ -38,21 +38,21 @@ peers:
       ssl-target-name-override: peer0.buyer.etsi.com
       hostnameOverride: peer0.buyer.etsi.com
     tlsCACerts:
-      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/msp/tlscacerts/tlsca.buyer.etsi.com-cert.pem
+      path: ../config/crypto-config/peerOrganizations/buyer.etsi.com/msp/tlscacerts/tlsca.buyer.etsi.com-cert.pem
   peer0.seller.etsi.com:
     url: grpcs://localhost:8051
     grpcOptions:
       ssl-target-name-override: peer0.seller.etsi.com
       hostnameOverride: peer0.seller.etsi.com
     tlsCACerts:
-      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/msp/tlscacerts/tlsca.seller.etsi.com-cert.pem
+      path: ../config/crypto-config/peerOrganizations/seller.etsi.com/msp/tlscacerts/tlsca.seller.etsi.com-cert.pem
   peer0.client.etsi.com:
     url: grpcs://localhost:9051
     grpcOptions:
       ssl-target-name-override: peer0.client.etsi.com
       hostnameOverride: peer0.client.etsi.com
     tlsCACerts:
-      path: /home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/msp/tlscacerts/tlsca.client.etsi.com-cert.pem
+      path: ../config/crypto-config/peerOrganizations/client.etsi.com/msp/tlscacerts/tlsca.client.etsi.com-cert.pem
 
 channels:
   marketplace:

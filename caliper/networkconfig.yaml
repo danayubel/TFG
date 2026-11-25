@@ -20,9 +20,9 @@ organizations:
       certificates:
         - name: 'BuyerAdmin'
           clientPrivateKey:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/keystore/priv_sk'
+            path: '../config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/keystore/priv_sk'
           clientSignedCert:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/signcerts/Admin@buyer.etsi.com-cert.pem'
+            path: '../config/crypto-config/peerOrganizations/buyer.etsi.com/users/Admin@buyer.etsi.com/msp/signcerts/Admin@buyer.etsi.com-cert.pem'
     connectionProfile:
       path: './connection-profile.yaml'
       discover: false
@@ -31,9 +31,9 @@ organizations:
       certificates:
         - name: 'SellerAdmin'
           clientPrivateKey:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/keystore/priv_sk'
+            path: '../config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/keystore/priv_sk'
           clientSignedCert:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/signcerts/Admin@seller.etsi.com-cert.pem'
+            path: '../config/crypto-config/peerOrganizations/seller.etsi.com/users/Admin@seller.etsi.com/msp/signcerts/Admin@seller.etsi.com-cert.pem'
     connectionProfile:
       path: './connection-profile.yaml'
       discover: false
@@ -42,9 +42,9 @@ organizations:
       certificates:
         - name: 'ClientAdmin'
           clientPrivateKey:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/keystore/priv_sk'
+            path: '../config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/keystore/priv_sk'
           clientSignedCert:
-            path: '/home/daniel/TFGv11/config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/signcerts/Admin@client.etsi.com-cert.pem'
+            path: '../config/crypto-config/peerOrganizations/client.etsi.com/users/Admin@client.etsi.com/msp/signcerts/Admin@client.etsi.com-cert.pem'
     connectionProfile:
       path: './connection-profile.yaml'
       discover: false

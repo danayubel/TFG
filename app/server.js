@@ -72,8 +72,8 @@ function loadCCP() {
   } catch (e) {
     console.warn(`[ccp] Failed to read/parse ${CCP_PATH}: ${e}. Generating fallback profile.`);
   }
-  // Perfil estático de respaldo (puertos localhost con TLS y rutas absolutas)
-  const base = '/home/daniel/TFGv11/config/crypto-config';
+  // Perfil estático de respaldo (puertos localhost con TLS; rutas calculadas desde este fichero)
+  const base = ORGS;
   return {
     name: 'marketplace-network',
     version: '1.0.0',
@@ -223,8 +223,14 @@ async function autoFulfillDemand({ demandId, requesterId, requesterRole, energyT
   return { matched, remaining, buys };
 }
 
-// Rol de una cuenta conocida (client si no se conoce)
-function roleOfAccount(id){ const acc = Array.from(KNOWN_ACCOUNTS.values()).find(a=>a.id===id); return acc?acc.role:'client'; }
+// Rol de una cuenta. Si no está en el registro en memoria (p. ej. tras reiniciar la app),
+// se consulta en el ledger con ReadAccount y se guarda. Sin respuesta, se usa client.
+async function roleOfAccount(id){
+  const acc = KNOWN_ACCOUNTS.get(id);
+  if(acc) return acc.role;
+  try { const a = await evaluate('client','Contract:ReadAccount', id); if(a && a.role){ addKnownAccount(id, a.role); return a.role; } } catch { /* no existe o no hay red */ }
+  return 'client';
+}
 
 // API
 app.get('/api/metadata', async (req,res)=>{
@@ -254,7 +260,7 @@ app.delete('/api/account/:id?', async (req,res)=>{
     const ok = await supportsFcn('Contract:DeleteAccount');
     let onChain = false;
     if(ok){
-      const submitRole = roleOfAccount(id);
+      const submitRole = await roleOfAccount(id);
       try { await submit(submitRole,'Contract:DeleteAccount', id); onChain = true; }
       catch(e){
         if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) });
@@ -274,7 +280,7 @@ app.post('/api/offer', async (req,res)=>{
   const priceCents = req.body.priceCents || req.body.priceCentsPerKWh;
   const sourceRef = req.body.sourceRef || '';
   if(!offerId || !sellerId) return res.status(400).json({error:'offerId & sellerId required'});
-  const sellerRole = roleOfAccount(sellerId);
+  const sellerRole = await roleOfAccount(sellerId);
   // Firma la organización del rol de la cuenta vendedora
   const submitRole = sellerRole === 'seller' ? 'seller' : (sellerRole === 'client' ? 'client' : 'seller');
   try { const out = await submit(submitRole, 'Contract:CreateOffer', offerId, sellerId, energyType, currency, String(kWh), String(priceCents), String(sourceRef)); addKnownAccount(sellerId, sellerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
@@ -284,7 +290,7 @@ app.post('/api/buy', async (req,res)=>{
   const buyerId = req.body.buyerId || req.body.buyer;
   const kWh = req.body.kWh || req.body.amount || req.body.amountKWh;
   if(!offerId || !buyerId) return res.status(400).json({error:'offerId & buyerId required'});
-  const buyerRole = roleOfAccount(buyerId);
+  const buyerRole = await roleOfAccount(buyerId);
   const submitRole = buyerRole === 'buyer' ? 'buyer' : (buyerRole === 'client' ? 'client' : 'buyer');
   try { const out = await submit(submitRole, 'Contract:BuyFromOffer', offerId, buyerId, String(kWh)); addKnownAccount(buyerId, buyerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
 });
@@ -308,7 +314,7 @@ app.post('/api/demand', async (req,res)=>{
   const maxPriceCents = req.body.maxPriceCents || req.body.maxPriceCentsPerKWh;
   if(!requesterId || !/^[\w-]+$/.test(requesterId)) return res.status(400).json({error:'Invalid requester'});
   if(!demandId) return res.status(400).json({error:'demandId required'});
-  const requesterRole = roleOfAccount(requesterId);
+  const requesterRole = await roleOfAccount(requesterId);
   const submitRole = requesterRole === 'client' ? 'client' : 'buyer';
   try {
     const out = await submit(submitRole, 'Contract:CreateDemand', demandId, requesterId, energyType, currency, String(kWh), String(maxPriceCents));
@@ -325,7 +331,7 @@ app.post('/api/demand/cancel', async (req,res)=>{
   try {
     // Firma la organización de la cuenta que hizo la demanda (buyer o client)
     let submitRole = 'buyer';
-    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester && roleOfAccount(d.requester)==='client') submitRole = 'client'; } catch{ /* se usa buyer */ }
+    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester && await roleOfAccount(d.requester)==='client') submitRole = 'client'; } catch{ /* se usa buyer */ }
     const out = await submit(submitRole, 'Contract:CancelDemand', demandId);
     res.json(out);
   } catch(e){ res.status(500).json({error:String(e)}); }
@@ -339,7 +345,7 @@ app.post('/api/match', async (req,res)=>{
   const { tradeId, offerId, demandId, kWh } = req.body;
   try {
     let submitRole = 'buyer';
-    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }
+    try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = await roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }
     const out = await submit(submitRole, 'Contract:MatchOfferDemand', tradeId, offerId, demandId, String(kWh));
     res.json({ ...out, submitRole });
   } catch(e){ res.status(500).json({error:String(e)}); }
@@ -362,7 +368,7 @@ app.delete('/api/offer/:id', async (req,res)=>{
     if(ok){
       // El rol se deduce de la cuenta vendedora
       let submitRole = 'seller';
-      try { const offer = await evaluate('client','Contract:ReadOffer', id); if(offer && offer.seller){ submitRole = roleOfAccount(offer.seller)==='client'?'client':'seller'; } } catch{ /* se usa seller */ }
+      try { const offer = await evaluate('client','Contract:ReadOffer', id); if(offer && offer.seller){ submitRole = await roleOfAccount(offer.seller)==='client'?'client':'seller'; } } catch{ /* se usa seller */ }
       try { await submit(submitRole,'Contract:DeleteOffer', id); }
       catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
@@ -379,7 +385,7 @@ app.delete('/api/demand/:id', async (req,res)=>{
     const ok = await supportsFcn('Contract:DeleteDemand');
     if(ok){
       let submitRole = 'buyer';
-      try { const d = await evaluate('client','Contract:ReadDemand', id); if(d && d.requester){ const r=roleOfAccount(d.requester); submitRole = r==='client'?'client':'buyer'; } } catch{ /* se usa buyer */ }
+      try { const d = await evaluate('client','Contract:ReadDemand', id); if(d && d.requester){ const r=await roleOfAccount(d.requester); submitRole = r==='client'?'client':'buyer'; } } catch{ /* se usa buyer */ }
       try { await submit(submitRole,'Contract:DeleteDemand', id); }
       catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
@@ -426,14 +432,14 @@ async function purgeMarketplace(){
   let nOffers=0, nDemands=0;
   for(const o of offers){
     try {
-      const role = roleOfAccount(o.seller)==='client' ? 'client' : 'seller';
+      const role = await roleOfAccount(o.seller)==='client' ? 'client' : 'seller';
       await submit(role,'Contract:CancelOffer', o.id);
       nOffers++;
     } catch(e){ if(LOG) console.log('[purge] oferta', o.id, 'error', String(e)); }
   }
   for(const d of demands){
     try {
-      const role = roleOfAccount(d.requester)==='client' ? 'client' : 'buyer';
+      const role = await roleOfAccount(d.requester)==='client' ? 'client' : 'buyer';
       await submit(role,'Contract:CancelDemand', d.id);
       nDemands++;
     } catch(e){ if(LOG) console.log('[purge] demanda', d.id, 'error', String(e)); }

@@ -91,6 +91,17 @@ func TestRegisterAccount_NegativeBalance(t *testing.T) {
 	}
 }
 
+func TestReadAccount_ReturnsRoleAndOwner(t *testing.T) {
+	c, l := newEnv(t)
+	a, err := c.ReadAccount(ctxAs(l, buyerMSP), "client1")
+	if err != nil {
+		t.Fatalf("ReadAccount: %v", err)
+	}
+	if a.Role != "client" || a.OwnerMSP != clientMSP || a.Balance != 100000 {
+		t.Fatalf("unexpected account: %+v", a)
+	}
+}
+
 func TestGetBalance_NotFound(t *testing.T) {
 	c, l := newEnv(t)
 	_, err := c.GetBalance(ctxAs(l, buyerMSP), "ghost")
@@ -305,6 +316,32 @@ func TestBuyFromOffer_Success_FullFill_MarksOfferFilled(t *testing.T) {
 	}
 	if trades[0].TotalCents != 500 || trades[0].Status != "SETTLED" {
 		t.Fatalf("unexpected trade: %+v", trades[0])
+	}
+}
+
+// Fabric solo conserva un evento por transacción: la compra debe emitir únicamente
+// TradeExecuted, con el nuevo estado de la oferta dentro.
+func TestBuyFromOffer_EmitsSingleTradeEvent(t *testing.T) {
+	c, l := newEnv(t)
+	if err := c.CreateOffer(ctxAs(l, sellerMSP), "o1", "seller1", "eolic", "EUR", 10, 50, ""); err != nil {
+		t.Fatalf("CreateOffer: %v", err)
+	}
+	stub := l.NewStub()
+	tctx := &contractapi.TransactionContext{}
+	tctx.SetStub(stub)
+	tctx.SetClientIdentity(&FakeClientIdentity{mspID: buyerMSP})
+	if err := c.BuyFromOffer(tctx, "o1", "buyer1", 10); err != nil {
+		t.Fatalf("BuyFromOffer: %v", err)
+	}
+	if stub.lastEventNm != "TradeExecuted" {
+		t.Fatalf("event = %q, want TradeExecuted", stub.lastEventNm)
+	}
+	var ev map[string]any
+	if err := json.Unmarshal(stub.lastEventPl, &ev); err != nil {
+		t.Fatalf("event payload: %v", err)
+	}
+	if ev["offerStatus"] != "filled" || ev["offerRemainingKWh"] != float64(0) {
+		t.Fatalf("unexpected event payload: %v", ev)
 	}
 }
 
