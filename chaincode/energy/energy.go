@@ -90,7 +90,8 @@ func tradeKey(id string) string  { return "trade:" + id }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 
-// invokerMSP es el único punto donde se lee la organización que firma la transacción.
+// invokerMSP devuelve la organización que firma la transacción. La usan todas las
+// comprobaciones de propiedad.
 func invokerMSP(ctx contractapi.TransactionContextInterface) (string, error) {
 	return ctx.GetClientIdentity().GetMSPID()
 }
@@ -145,7 +146,7 @@ func (c *Contract) RegisterAccount(ctx contractapi.TransactionContextInterface, 
 	} else if b != nil {
 		return fmt.Errorf("account %s exists", accountId)
 	}
-	msp, err := invokerMSP(ctx)
+	msp, err := ctx.GetClientIdentity().GetMSPID()
 	if err != nil {
 		return fmt.Errorf("get MSP: %w", err)
 	}

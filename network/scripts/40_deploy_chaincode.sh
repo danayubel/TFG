@@ -9,7 +9,7 @@ ok(){ echo -e "${GREEN}✓${NC} $*"; }
 warn(){ echo -e "${YELLOW}!${NC} $*"; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"
-CC_NAME="${CC_NAME:-energy}"; CC_VERSION="${CC_VERSION:-1.0}"; CC_SEQUENCE="${CC_SEQUENCE:-}"  # dejar vacío para auto
+CC_NAME="${CC_NAME:-energy}"; CC_VERSION="${CC_VERSION:-2.0}"; CC_SEQUENCE="${CC_SEQUENCE:-}"  # dejar vacío para auto
 CC_LABEL="${CC_NAME}_${CC_VERSION}"; CC_PATH_REL="${CC_PATH_REL:-chaincode/energy}"
 CHANNEL_NAME="${CHANNEL_NAME:-marketplace}"; ORDERER_HOST="orderer1.etsi.com"; ORDERER_ADDR="$ORDERER_HOST:7050"
 # Sin --signature-policy: el chaincode usa la política del canal (/Channel/Application/Endorsement,

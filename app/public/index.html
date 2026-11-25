@@ -473,9 +473,9 @@
   ];
   function friendlyError(raw){
     let msg = String(raw ?? '').trim();
-    // La API devuelve {"error":"..."}: primero se saca el mensaje
+    // Las respuestas de nuestra API llegan como {"error":"..."} — desenvolver primero.
     try { const j = JSON.parse(msg); if (j && typeof j.error === 'string') msg = j.error; } catch {}
-    // Fabric repite el error una vez por cada peer que endosa: se deja uno solo
+    // Fabric repite el mismo mensaje de error una vez por cada peer endorser; quedarnos con uno.
     const perPeer = [...msg.matchAll(/message=([^\n]+)/g)];
     if (perPeer.length){ msg = [...new Set(perPeer.map(m=>m[1].trim()))].join(' / '); }
     msg = msg.replace(/^Error:\s*/i, '');

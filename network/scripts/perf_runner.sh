@@ -11,7 +11,6 @@ TOOLS=tools
 ROOT_IN_TOOLS=/workspace
 ITERATIONS=${ITERATIONS:-30}
 SLEEP_BETWEEN_MS=${SLEEP_BETWEEN_MS:-200}
-WINDOW_MINS=${WINDOW_MINS:-20}
 OUT_HOST_DIR=${OUT_HOST_DIR:-/tmp}
 TIMES_FILE_HOST="$OUT_HOST_DIR/perf_times_ms.txt"
 SORT_FILE_HOST="$OUT_HOST_DIR/perf_times_sorted_ms.txt"
@@ -61,19 +60,19 @@ run_latency_loop() {
 }
 
 raft_stability() {
-  log "Estabilidad de Raft (últimos ${WINDOW_MINS} min)"
-  local SINCE="${WINDOW_MINS}m"
-  local LEADER_CHANGES
-  # Los logs de Fabric salen por stderr; docker logs admite un solo contenedor por llamada
-  LEADER_CHANGES=$(for o in "${ORDERERS[@]}"; do docker logs --since "$SINCE" "$o" 2>&1; done | grep -ci 'became leader' || true)
-  local BLOCKS_WRITTEN
-BLOCKS_WRITTEN=$(docker logs --since "$SINCE" orderer1.etsi.com 2>&1 | grep -c 'Writing block' || true)
-  echo "raft.leader_changes_last_${WINDOW_MINS}m: $LEADER_CHANGES"
-  echo "raft.blocks_written_last_${WINDOW_MINS}m: $BLOCKS_WRITTEN"
+  log "Estabilidad de Raft durante la prueba"
+  # Solo cuenta lo ocurrido desde que empezó la prueba (las elecciones iniciales del
+  # arranque de la red no son cambios de líder). Los logs de Fabric salen por stderr.
+  local LEADER_CHANGES BLOCKS_WRITTEN
+  LEADER_CHANGES=$(for o in "${ORDERERS[@]}"; do docker logs --since "$TEST_START" "$o" 2>&1; done | grep -ci 'became leader' || true)
+  BLOCKS_WRITTEN=$(docker logs --since "$TEST_START" orderer1.etsi.com 2>&1 | grep -c 'Writing block' || true)
+  echo "raft.leader_changes: $LEADER_CHANGES"
+  echo "raft.blocks_written: $BLOCKS_WRITTEN"
 }
 
 main() {
   hr; pre_stats; hr
+  TEST_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   run_latency_loop; hr
   raft_stability; hr
   post_stats; hr
