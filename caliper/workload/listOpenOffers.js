@@ -4,8 +4,8 @@ const { WorkloadModuleBase } = require('@hyperledger/caliper-core');
 
 /**
  * Consulta de solo lectura (ListOpenOffers). No hay índices secundarios: cada
- * llamada recorre todo el world state, así que la latencia crece con el número
- * de registros.
+ * llamada recorre todas las ofertas (rango de claves offer:), así que la latencia
+ * crece con el número de ofertas.
  */
 class ListOpenOffersWorkload extends WorkloadModuleBase {
     async submitTransaction() {

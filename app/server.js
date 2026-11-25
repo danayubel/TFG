@@ -274,6 +274,10 @@ async function roleOfAccount(id){
 // Identificadores: letras, números, guion, guion bajo y punto (máximo 64)
 const validId = (s) => typeof s === 'string' && /^[\p{L}\p{N}_.-]{1,64}$/u.test(s);
 const badIds = (obj) => Object.entries(obj).filter(([, v]) => !validId(v)).map(([k]) => k);
+// Cantidades e importes: enteros. Un número JSON por encima de 2^53 llega redondeado, así que se rechaza
+const validInt = (v) => (typeof v === 'number' && Number.isSafeInteger(v)) || (typeof v === 'string' && /^-?\d+$/.test(v));
+const badNums = (obj) => Object.entries(obj).filter(([, v]) => !validInt(v)).map(([k]) => k);
+const numError = (res, bad) => res.status(400).json({ error: 'debe ser un número entero: ' + bad.join(', ') });
 
 // API
 app.get('/api/metadata', async (req,res)=>{
@@ -290,6 +294,7 @@ app.post('/api/account', async (req,res)=>{
   const {id, role, balanceCents} = req.body;
   if (badIds({ id }).length) return res.status(400).json({ error: 'id no válido' });
   if (!['buyer', 'seller', 'client'].includes(role)) return res.status(400).json({ error: 'role debe ser buyer, seller o client' });
+  if (balanceCents !== undefined && badNums({ balanceCents }).length) return numError(res, ['balanceCents']);
   try { const out = await submit(role||'client', 'Contract:RegisterAccount', id, role, String(balanceCents||0)); addKnownAccount(id, role); res.json(out); } catch(e){
     // Si ya existía, se añade igualmente al registro para que la interfaz la muestre
     if(String(e).toLowerCase().includes('exists')){ addKnownAccount(id, role); return res.json({ ok:true, note:'already existed' }); }
@@ -325,6 +330,7 @@ app.post('/api/offer', async (req,res)=>{
   const priceCents = req.body.priceCents || req.body.priceCentsPerKWh;
   const sourceRef = req.body.sourceRef || '';
   const badO = badIds({ offerId, sellerId }); if (badO.length) return res.status(400).json({ error: 'identificador no válido: ' + badO.join(', ') });
+  const nO = badNums({ kWh, priceCents }); if (nO.length) return numError(res, nO);
   const sellerRole = await roleOfAccount(sellerId);
   // Firma la organización del rol de la cuenta vendedora
   const submitRole = sellerRole === 'seller' ? 'seller' : (sellerRole === 'client' ? 'client' : 'seller');
@@ -335,6 +341,7 @@ app.post('/api/buy', async (req,res)=>{
   const buyerId = req.body.buyerId || req.body.buyer;
   const kWh = req.body.kWh || req.body.amount || req.body.amountKWh;
   const badB = badIds({ offerId, buyerId }); if (badB.length) return res.status(400).json({ error: 'identificador no válido: ' + badB.join(', ') });
+  if (badNums({ kWh }).length) return numError(res, ['kWh']);
   const buyerRole = await roleOfAccount(buyerId);
   const submitRole = buyerRole === 'buyer' ? 'buyer' : (buyerRole === 'client' ? 'client' : 'buyer');
   try { const out = await submit(submitRole, 'Contract:BuyFromOffer', offerId, buyerId, String(kWh)); addKnownAccount(buyerId, buyerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
@@ -358,6 +365,7 @@ app.post('/api/demand', async (req,res)=>{
   const kWh = req.body.kWh || req.body.requestedKWh;
   const maxPriceCents = req.body.maxPriceCents || req.body.maxPriceCentsPerKWh;
   const badD = badIds({ demandId, requesterId }); if (badD.length) return res.status(400).json({ error: 'identificador no válido: ' + badD.join(', ') });
+  const nD = badNums({ kWh, maxPriceCents }); if (nD.length) return numError(res, nD);
   const requesterRole = await roleOfAccount(requesterId);
   const submitRole = requesterRole === 'client' ? 'client' : 'buyer';
   try {
@@ -388,6 +396,7 @@ app.get('/api/demands/open', async (req,res)=>{
 app.post('/api/match', async (req,res)=>{
   const { tradeId, offerId, demandId, kWh } = req.body;
   const badM = badIds({ tradeId, offerId, demandId }); if (badM.length) return res.status(400).json({ error: 'identificador no válido: ' + badM.join(', ') });
+  if (badNums({ kWh }).length) return numError(res, ['kWh']);
   try {
     let submitRole = 'buyer';
     try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = await roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }

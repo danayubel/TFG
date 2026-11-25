@@ -92,7 +92,8 @@ func (c *Contract) put(ctx contractapi.TransactionContextInterface, key string, 
 	return ctx.GetStub().PutState(key, b)
 }
 
-// Claves del world state: un prefijo por tipo de entidad.
+// Claves del world state: un prefijo por tipo de entidad. Los listados recorren solo el rango
+// de su prefijo, de "offer:" a "offer;" (";" es el carácter siguiente a ":"), y no todo el estado.
 func acctKey(id string) string   { return "acct:" + id }
 func offerKey(id string) string  { return "offer:" + id }
 func demandKey(id string) string { return "demand:" + id }
@@ -216,7 +217,7 @@ func (c *Contract) DeleteAccount(ctx contractapi.TransactionContextInterface, ac
 	if acc.OwnerMSP != msp {
 		return fmt.Errorf("permission denied: only owner MSP can delete account")
 	}
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("demand:", "offer;")
 	if err != nil {
 		return err
 	}
@@ -365,9 +366,9 @@ func (c *Contract) DeleteOffer(ctx contractapi.TransactionContextInterface, offe
 	return nil
 }
 
-// ListOpenOffers recorre todo el estado y devuelve las ofertas abiertas.
+// ListOpenOffers recorre el rango de claves de las ofertas y devuelve las abiertas.
 func (c *Contract) ListOpenOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("offer:", "offer;")
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +394,7 @@ func (c *Contract) ListOpenOffers(ctx contractapi.TransactionContextInterface) (
 }
 
 func (c *Contract) ListAllOffers(ctx contractapi.TransactionContextInterface) ([]*Offer, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("offer:", "offer;")
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +530,7 @@ func (c *Contract) DeleteDemand(ctx contractapi.TransactionContextInterface, dem
 }
 
 func (c *Contract) ListOpenDemands(ctx contractapi.TransactionContextInterface) ([]*Demand, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("demand:", "demand;")
 	if err != nil {
 		return nil, err
 	}
@@ -555,7 +556,7 @@ func (c *Contract) ListOpenDemands(ctx contractapi.TransactionContextInterface) 
 }
 
 func (c *Contract) ListAllDemands(ctx contractapi.TransactionContextInterface) ([]*Demand, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("demand:", "demand;")
 	if err != nil {
 		return nil, err
 	}
@@ -778,7 +779,7 @@ func (c *Contract) ReadTrade(ctx contractapi.TransactionContextInterface, tradeI
 
 // ListTradesByAccount devuelve los trades donde la cuenta es compradora o vendedora.
 func (c *Contract) ListTradesByAccount(ctx contractapi.TransactionContextInterface, accountId string) ([]*Trade, error) {
-	iter, err := ctx.GetStub().GetStateByRange("", "")
+	iter, err := ctx.GetStub().GetStateByRange("trade:", "trade;")
 	if err != nil {
 		return nil, err
 	}
