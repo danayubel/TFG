@@ -142,6 +142,24 @@ if [[ ! -s "$CCP_FILE" ]]; then
         "request-timeout": 120001
       },
       "tlsCACerts": { "path": "../config/crypto-config/ordererOrganizations/etsi.com/orderers/orderer1.etsi.com/tls/ca.crt" }
+    },
+    "orderer2.etsi.com": {
+      "url": "grpcs://localhost:8050",
+      "grpcOptions": {
+        "ssl-target-name-override": "orderer2.etsi.com",
+        "hostnameOverride": "orderer2.etsi.com",
+        "request-timeout": 120001
+      },
+      "tlsCACerts": { "path": "../config/crypto-config/ordererOrganizations/etsi.com/orderers/orderer2.etsi.com/tls/ca.crt" }
+    },
+    "orderer3.etsi.com": {
+      "url": "grpcs://localhost:9050",
+      "grpcOptions": {
+        "ssl-target-name-override": "orderer3.etsi.com",
+        "hostnameOverride": "orderer3.etsi.com",
+        "request-timeout": 120001
+      },
+      "tlsCACerts": { "path": "../config/crypto-config/ordererOrganizations/etsi.com/orderers/orderer3.etsi.com/tls/ca.crt" }
     }
   },
   "peers": {
@@ -172,7 +190,7 @@ if [[ ! -s "$CCP_FILE" ]]; then
   },
   "channels": {
     "marketplace": {
-      "orderers": ["orderer1.etsi.com"],
+      "orderers": ["orderer1.etsi.com", "orderer2.etsi.com", "orderer3.etsi.com"],
       "peers": {
         "peer0.buyer.etsi.com": { "endorsingPeer": true, "chaincodeQuery": true, "ledgerQuery": true, "eventSource": true },
         "peer0.seller.etsi.com": { "endorsingPeer": true, "chaincodeQuery": true, "ledgerQuery": true, "eventSource": true },

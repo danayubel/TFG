@@ -26,6 +26,7 @@ services:
       - ../../config/crypto-config:/organizations
       - ../../network/artifacts:/artifacts
       - ../../config:/etc/hyperledger/fabric:ro
+      - orderer1.etsi.com:/var/hyperledger/production/orderer
     ports: ["7050:7050"]
     networks:
       fabric_net:
@@ -61,6 +62,7 @@ services:
       - ../../config/crypto-config:/organizations
       - ../../network/artifacts:/artifacts
       - ../../config:/etc/hyperledger/fabric:ro
+      - orderer2.etsi.com:/var/hyperledger/production/orderer
     ports: ["8050:8050"]
     networks:
       fabric_net:
@@ -95,6 +97,7 @@ services:
       - ../../config/crypto-config:/organizations
       - ../../network/artifacts:/artifacts
       - ../../config:/etc/hyperledger/fabric:ro
+      - orderer3.etsi.com:/var/hyperledger/production/orderer
     ports: ["9050:9050"]
     networks:
       fabric_net:
@@ -177,6 +180,7 @@ services:
       - ../../config/crypto-config:/organizations
       - /var/run/docker.sock:/var/run/docker.sock
       - ../../config:/etc/hyperledger/fabric:ro
+      - peer0.buyer.etsi.com:/var/hyperledger/production
     ports: ["7051:7051"]
     networks:
       fabric_net:
@@ -216,6 +220,7 @@ services:
       - ../../config/crypto-config:/organizations
       - /var/run/docker.sock:/var/run/docker.sock
       - ../../config:/etc/hyperledger/fabric:ro
+      - peer0.seller.etsi.com:/var/hyperledger/production
     ports: ["8051:8051"]
     networks:
       fabric_net:
@@ -255,6 +260,7 @@ services:
       - ../../config/crypto-config:/organizations
       - /var/run/docker.sock:/var/run/docker.sock
       - ../../config:/etc/hyperledger/fabric:ro
+      - peer0.client.etsi.com:/var/hyperledger/production
     ports: ["9051:9051"]
     networks:
       fabric_net:
@@ -318,3 +324,13 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
+
+# Ledger de cada nodo en un volumen con nombre: sobrevive aunque el contenedor se recree.
+# 99_network_down.sh los borra (down -v) cuando se quiere empezar de cero.
+volumes:
+  orderer1.etsi.com:
+  orderer2.etsi.com:
+  orderer3.etsi.com:
+  peer0.buyer.etsi.com:
+  peer0.seller.etsi.com:
+  peer0.client.etsi.com:

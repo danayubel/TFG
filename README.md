@@ -15,6 +15,8 @@ Hyperledger Fabric y se puede rastrear con su histórico.
 - Material criptográfico generado con `cryptogen` (sin servidor Fabric CA).
 - Chaincode `energy` en Go (`chaincode/energy`).
 - API REST + interfaz web en Node.js/Express (`app/`), dentro del contenedor `app`.
+- Cada orderer y cada peer guarda su ledger en un volumen de Docker, así que los datos se conservan aunque se recree el contenedor.
+- La aplicación conoce los tres orderers y, si el peer de una organización no responde, usa los de las otras: sigue funcionando con un orderer o un peer caído.
 
 ## Requisitos
 

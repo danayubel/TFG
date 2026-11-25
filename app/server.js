@@ -2,7 +2,7 @@ import express from 'express';
 import morgan from 'morgan';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { Gateway, Wallets } from 'fabric-network';
+import { Gateway, Wallets, DefaultEventHandlerStrategies } from 'fabric-network';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 
@@ -94,6 +94,16 @@ function loadCCP() {
         url: 'grpcs://localhost:7050',
         grpcOptions: { 'ssl-target-name-override': 'orderer1.etsi.com', hostnameOverride: 'orderer1.etsi.com', 'request-timeout': 120001 },
         tlsCACerts: { path: `${base}/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem` }
+      },
+      'orderer2.etsi.com': {
+        url: 'grpcs://localhost:8050',
+        grpcOptions: { 'ssl-target-name-override': 'orderer2.etsi.com', hostnameOverride: 'orderer2.etsi.com', 'request-timeout': 120001 },
+        tlsCACerts: { path: `${base}/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem` }
+      },
+      'orderer3.etsi.com': {
+        url: 'grpcs://localhost:9050',
+        grpcOptions: { 'ssl-target-name-override': 'orderer3.etsi.com', hostnameOverride: 'orderer3.etsi.com', 'request-timeout': 120001 },
+        tlsCACerts: { path: `${base}/ordererOrganizations/etsi.com/msp/tlscacerts/tlsca.etsi.com-cert.pem` }
       }
     },
     peers: {
@@ -115,13 +125,33 @@ function loadCCP() {
     },
     channels: {
       marketplace: {
-        orderers: ['orderer1.etsi.com'],
+        orderers: ['orderer1.etsi.com', 'orderer2.etsi.com', 'orderer3.etsi.com'],
         peers: {
           'peer0.buyer.etsi.com': { endorsingPeer: true, chaincodeQuery: true, ledgerQuery: true, eventSource: true },
           'peer0.seller.etsi.com': { endorsingPeer: true, chaincodeQuery: true, ledgerQuery: true, eventSource: true },
           'peer0.client.etsi.com': { endorsingPeer: true, chaincodeQuery: true, ledgerQuery: true, eventSource: true }
         }
       }
+    }
+  };
+}
+
+// Consultas: primero el peer de la propia organización y, si no responde, los de las otras.
+// Un error del chaincode (respuesta no endosada) no se reintenta en otro peer.
+function queryOwnPeerFirst(network) {
+  const channel = network.getChannel();
+  const own = channel.getEndorsers(network.getGateway().getIdentity().mspId);
+  const peers = own.concat(channel.getEndorsers().filter(p => !own.includes(p)));
+  return {
+    async evaluate(query) {
+      const errors = [];
+      for (const peer of peers) {
+        const result = (await query.evaluate([peer]))[peer.name];
+        if (result instanceof Error) { errors.push(`${peer.name}: ${result.message}`); continue; }
+        if (result.isEndorsed) return result.payload;
+        throw new Error(result.message);
+      }
+      throw new Error('Ningún peer ha respondido a la consulta: ' + errors.join('; '));
     }
   };
 }
@@ -152,7 +182,10 @@ async function buildGateway(asRole){
   }
   await wallet.put('appUser', { credentials: { certificate: cert, privateKey: key }, mspId, type: 'X.509' });
   const gw = new Gateway();
-  await gw.connect(ccp, { wallet, identity: 'appUser', discovery: { enabled: DISCOVERY, asLocalhost: true } });
+  // Si el peer de la propia organización está caído, la confirmación y las consultas pasan a los de las otras
+  await gw.connect(ccp, { wallet, identity: 'appUser', discovery: { enabled: DISCOVERY, asLocalhost: true },
+    eventHandlerOptions: { strategy: DefaultEventHandlerStrategies.NETWORK_SCOPE_ANYFORTX },
+    queryHandlerOptions: { strategy: queryOwnPeerFirst } });
   return gw;
 }
 
