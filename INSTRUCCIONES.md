@@ -53,7 +53,7 @@ chmod +x network/scripts/*.sh
 ```
 
 La primera vez tarda unos 10 minutos, porque descarga las imágenes de Fabric (unos 2 GB). Las
-siguientes, unos 3 minutos. Cada script termina con una línea en verde si todo ha ido bien.
+siguientes, uno o dos minutos. Cada script termina con una línea en verde si todo ha ido bien.
 
 Para comprobar el estado:
 
