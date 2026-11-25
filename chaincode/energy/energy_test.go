@@ -50,9 +50,7 @@ func newEnv(t *testing.T) (*Contract, *FakeLedger) {
 	return c, l
 }
 
-// ---------------------------------------------------------------------------
-// Accounts
-// ---------------------------------------------------------------------------
+// ---- Cuentas ----
 
 func TestRegisterAccount_Success(t *testing.T) {
 	c, l := newEnv(t)
@@ -110,9 +108,7 @@ func TestGetBalance_NotFound(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// CreateOffer
-// ---------------------------------------------------------------------------
+// ---- CreateOffer ----
 
 func TestCreateOffer_Success_WithSourceRef(t *testing.T) {
 	c, l := newEnv(t)
@@ -232,9 +228,7 @@ func TestDeleteOffer_OnlyOwnerMSPCanDelete(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// CreateDemand / CancelDemand
-// ---------------------------------------------------------------------------
+// ---- CreateDemand / CancelDemand ----
 
 func TestCreateDemand_Success(t *testing.T) {
 	c, l := newEnv(t)
@@ -271,9 +265,7 @@ func TestCancelDemand_OnlyOwnerMSPCanCancel(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// BuyFromOffer
-// ---------------------------------------------------------------------------
+// ---- BuyFromOffer ----
 
 func TestBuyFromOffer_Success_PartialFill(t *testing.T) {
 	c, l := newEnv(t)
@@ -445,9 +437,7 @@ func TestBuyFromOffer_RejectsSelfTrade(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// MatchOfferDemand
-// ---------------------------------------------------------------------------
+// ---- MatchOfferDemand ----
 
 func TestMatchOfferDemand_Success(t *testing.T) {
 	c, l := newEnv(t)
@@ -541,9 +531,7 @@ func TestMatchOfferDemand_RejectsSelfMatch(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Listing & history
-// ---------------------------------------------------------------------------
+// ---- Listados e histórico ----
 
 func TestListOpenOffers_OnlyReturnsOpenStatus(t *testing.T) {
 	c, l := newEnv(t)
@@ -630,9 +618,7 @@ func TestGetTradeHistory_DirectBuyTradeHasNoDemandID(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// DeleteAccount
-// ---------------------------------------------------------------------------
+// ---- DeleteAccount ----
 
 func TestDeleteAccount_BlockedByOpenOffer(t *testing.T) {
 	c, l := newEnv(t)

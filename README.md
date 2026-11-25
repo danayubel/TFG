@@ -1,6 +1,6 @@
 # Marketplace de energía renovable sobre Hyperledger Fabric
 
-TFG — Grado en Ingeniería de las Tecnologías de Telecomunicación (ETSI, Universidad de Sevilla).
+TFG del Grado en Ingeniería de las Tecnologías de Telecomunicación (ETSI, Universidad de Sevilla).
 
 Mercado de energía entre pares en el que cada operación queda registrada en una red
 Hyperledger Fabric y se puede rastrear con su histórico.

@@ -1,4 +1,4 @@
-# Material criptográfico real (claves privadas generadas por cryptogen) — NUNCA subir
+# Material criptográfico generado por cryptogen (tiene claves privadas, no se sube)
 config/crypto-config/
 network/crypto-config
 
@@ -8,7 +8,7 @@ bin/
 # Artefactos generados por el despliegue (bloques de canal, paquetes de chaincode)
 network/artifacts/
 
-# Dependencias Node.js (se reinstalan con npm install; el vendor de Go SÍ se mantiene)
+# Dependencias Node.js (se reinstalan con npm install; el vendor de Go sí se sube)
 node_modules/
 
 # Runtime / salidas generadas

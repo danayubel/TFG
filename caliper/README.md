@@ -26,12 +26,12 @@ los IDs que crean. `buy-from-offer` reutiliza sus cuentas compradoras (tienen sa
 
 ## Rondas
 
-1. **register-accounts**: escritura sin claves compartidas (cuentas nuevas).
-2. **create-offers**: escritura sin claves compartidas, con el campo `sourceRef`.
-3. **buy-from-offer**: escritura con contención. Todas las compras pagan a `seller1` y cada
+1. `register-accounts`: escritura sin claves compartidas (cuentas nuevas).
+2. `create-offers`: escritura sin claves compartidas, con el campo `sourceRef`.
+3. `buy-from-offer`: escritura con contención. Todas las compras pagan a `seller1` y cada
    worker usa siempre su misma cuenta compradora, así que muchas transacciones fallan con
-   `MVCC_READ_CONFLICT`. Es el comportamiento esperado de Fabric.
-4. **list-open-offers**: consulta de solo lectura. Recorre todo el estado porque no hay
+   `MVCC_READ_CONFLICT`. Es lo que se espera de Fabric en este caso.
+4. `list-open-offers`: consulta de solo lectura. Recorre todo el estado porque no hay
    índices secundarios.
 
 Al terminar se genera `report.html` con TPS y latencias por ronda.
@@ -40,9 +40,9 @@ Al terminar se genera `report.html` con TPS y latencias por ronda.
 
 | Ronda             | Éxito/Total | TPS  | Latencia media |
 |-------------------|-------------|------|----------------|
-| register-accounts | 40/40       | 5,2  | 0,83 s         |
-| create-offers     | 40/40       | 5,2  | 0,83 s         |
-| buy-from-offer    | 6/60        | 5,2  | 1,64 s         |
+| register-accounts | 40/40       | 5,2  | 0,86 s         |
+| create-offers     | 40/40       | 5,2  | 0,85 s         |
+| buy-from-offer    | 6/60        | 5,2  | 1,65 s         |
 | list-open-offers  | 202/202     | 10,1 | 0,01 s         |
 
 ## Ajustar la carga

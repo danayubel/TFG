@@ -636,7 +636,7 @@
       if (!id) return toast('El ID es obligatorio', 'err');
       try {
         const out = await api('/api/account', { method: 'POST', body: JSON.stringify({ id, role, balanceCents: Math.round(bal * 100) }) });
-        toast(out && out.note === 'already existed' ? `Ya existía una cuenta con el ID "${id}" — no se ha creado ni modificado nada` : 'Cuenta creada');
+        toast(out && out.note === 'already existed' ? `Ya existía una cuenta con el ID "${id}". No se ha creado ni modificado nada` : 'Cuenta creada');
         await renderAccounts();
         populateAccountDatalist();
         loadBalances();
