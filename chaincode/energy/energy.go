@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/hyperledger/fabric-contract-api-go/contractapi"
@@ -65,6 +66,15 @@ type Trade struct {
 }
 
 // ===================== Funciones auxiliares =====================
+
+// tradeTotal calcula kWh × precio comprobando antes de multiplicar que el resultado cabe en
+// un int64: si se desborda, el producto puede dar la vuelta a un valor positivo pequeño.
+func tradeTotal(kWh, priceCents int64) (int64, error) {
+	if priceCents > 0 && kWh > math.MaxInt64/priceCents {
+		return 0, fmt.Errorf("total overflow")
+	}
+	return kWh * priceCents, nil
+}
 
 func (c *Contract) get(ctx contractapi.TransactionContextInterface, key string) ([]byte, error) {
 	b, err := ctx.GetStub().GetState(key)
@@ -608,12 +618,15 @@ func (c *Contract) BuyFromOffer(ctx contractapi.TransactionContextInterface, off
 	if err != nil {
 		return err
 	}
-	total := kWh * o.PriceCentsPerKWh
-	if total < 0 {
-		return fmt.Errorf("total overflow")
+	total, err := tradeTotal(kWh, o.PriceCentsPerKWh)
+	if err != nil {
+		return err
 	}
 	if buyer.Balance < total {
 		return fmt.Errorf("insufficient funds: need %d, have %d", total, buyer.Balance)
+	}
+	if seller.Balance > math.MaxInt64-total {
+		return fmt.Errorf("seller balance overflow")
 	}
 	buyer.Balance -= total
 	seller.Balance += total
@@ -702,12 +715,15 @@ func (c *Contract) MatchOfferDemand(ctx contractapi.TransactionContextInterface,
 	if err != nil {
 		return err
 	}
-	total := kWh * o.PriceCentsPerKWh
-	if total < 0 {
-		return fmt.Errorf("total overflow")
+	total, err := tradeTotal(kWh, o.PriceCentsPerKWh)
+	if err != nil {
+		return err
 	}
 	if buyer.Balance < total {
 		return fmt.Errorf("insufficient funds: need %d, have %d", total, buyer.Balance)
+	}
+	if seller.Balance > math.MaxInt64-total {
+		return fmt.Errorf("seller balance overflow")
 	}
 	buyer.Balance -= total
 	seller.Balance += total

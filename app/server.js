@@ -16,6 +16,12 @@ if (LOG_HTTP) {
   app.use(morgan('dev'));
 }
 app.use(express.json());
+// JSON mal formado o demasiado grande: respuesta JSON, sin la traza de error de Express
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON no válido' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'Petición demasiado grande' });
+  next(err);
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 const CCP_PATH = path.join(__dirname, '../network/artifacts/connection.json');
@@ -232,6 +238,10 @@ async function roleOfAccount(id){
   return 'client';
 }
 
+// Identificadores: letras, números, guion, guion bajo y punto (máximo 64)
+const validId = (s) => typeof s === 'string' && /^[\p{L}\p{N}_.-]{1,64}$/u.test(s);
+const badIds = (obj) => Object.entries(obj).filter(([, v]) => !validId(v)).map(([k]) => k);
+
 // API
 app.get('/api/metadata', async (req,res)=>{
   try { const meta = await evaluate('client', 'org.hyperledger.fabric:GetMetadata'); res.json(meta); } catch(e){ res.status(500).json({error:String(e)}); }
@@ -245,6 +255,8 @@ app.get('/api/accounts', async (req,res)=>{
 });
 app.post('/api/account', async (req,res)=>{
   const {id, role, balanceCents} = req.body;
+  if (badIds({ id }).length) return res.status(400).json({ error: 'id no válido' });
+  if (!['buyer', 'seller', 'client'].includes(role)) return res.status(400).json({ error: 'role debe ser buyer, seller o client' });
   try { const out = await submit(role||'client', 'Contract:RegisterAccount', id, role, String(balanceCents||0)); addKnownAccount(id, role); res.json(out); } catch(e){
     // Si ya existía, se añade igualmente al registro para que la interfaz la muestre
     if(String(e).toLowerCase().includes('exists')){ addKnownAccount(id, role); return res.json({ ok:true, note:'already existed' }); }
@@ -279,7 +291,7 @@ app.post('/api/offer', async (req,res)=>{
   const kWh = req.body.kWh || req.body.amountKWh;
   const priceCents = req.body.priceCents || req.body.priceCentsPerKWh;
   const sourceRef = req.body.sourceRef || '';
-  if(!offerId || !sellerId) return res.status(400).json({error:'offerId & sellerId required'});
+  const badO = badIds({ offerId, sellerId }); if (badO.length) return res.status(400).json({ error: 'identificador no válido: ' + badO.join(', ') });
   const sellerRole = await roleOfAccount(sellerId);
   // Firma la organización del rol de la cuenta vendedora
   const submitRole = sellerRole === 'seller' ? 'seller' : (sellerRole === 'client' ? 'client' : 'seller');
@@ -289,7 +301,7 @@ app.post('/api/buy', async (req,res)=>{
   const offerId = req.body.offerId || req.body.id;
   const buyerId = req.body.buyerId || req.body.buyer;
   const kWh = req.body.kWh || req.body.amount || req.body.amountKWh;
-  if(!offerId || !buyerId) return res.status(400).json({error:'offerId & buyerId required'});
+  const badB = badIds({ offerId, buyerId }); if (badB.length) return res.status(400).json({ error: 'identificador no válido: ' + badB.join(', ') });
   const buyerRole = await roleOfAccount(buyerId);
   const submitRole = buyerRole === 'buyer' ? 'buyer' : (buyerRole === 'client' ? 'client' : 'buyer');
   try { const out = await submit(submitRole, 'Contract:BuyFromOffer', offerId, buyerId, String(kWh)); addKnownAccount(buyerId, buyerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
@@ -312,8 +324,7 @@ app.post('/api/demand', async (req,res)=>{
   const currency = req.body.currency;
   const kWh = req.body.kWh || req.body.requestedKWh;
   const maxPriceCents = req.body.maxPriceCents || req.body.maxPriceCentsPerKWh;
-  if(!requesterId || !/^[\w-]+$/.test(requesterId)) return res.status(400).json({error:'Invalid requester'});
-  if(!demandId) return res.status(400).json({error:'demandId required'});
+  const badD = badIds({ demandId, requesterId }); if (badD.length) return res.status(400).json({ error: 'identificador no válido: ' + badD.join(', ') });
   const requesterRole = await roleOfAccount(requesterId);
   const submitRole = requesterRole === 'client' ? 'client' : 'buyer';
   try {
@@ -343,6 +354,7 @@ app.get('/api/demands/open', async (req,res)=>{
 // Emparejamiento y trades
 app.post('/api/match', async (req,res)=>{
   const { tradeId, offerId, demandId, kWh } = req.body;
+  const badM = badIds({ tradeId, offerId, demandId }); if (badM.length) return res.status(400).json({ error: 'identificador no válido: ' + badM.join(', ') });
   try {
     let submitRole = 'buyer';
     try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = await roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }
@@ -401,6 +413,8 @@ app.get('/api/capabilities', async (req,res)=>{
     res.json({ deleteOffer, deleteDemand });
   } catch(e){ res.status(500).json({error:String(e)}); }
 });
+// Rutas /api que no existen
+app.all('/api/*', (req, res) => res.status(404).json({ error: 'ruta no encontrada' }));
 // Interfaz: cualquier otra ruta devuelve la SPA
 app.get('*', (req,res)=>{
   res.sendFile(path.join(__dirname, 'public/index.html'));

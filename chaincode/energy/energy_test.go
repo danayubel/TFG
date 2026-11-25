@@ -13,6 +13,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/hyperledger/fabric-contract-api-go/contractapi"
@@ -359,6 +360,40 @@ func TestBuyFromOffer_InsufficientFunds(t *testing.T) {
 	err := c.BuyFromOffer(ctxAs(l, buyerMSP), "o1", "poorbuyer", 5)
 	if !errContains(err, "insufficient funds") {
 		t.Fatalf("expected insufficient funds, got %v", err)
+	}
+}
+
+// Con un precio de 2^62 céntimos, 4 kWh dan 2^64: sin la comprobación previa el producto
+// se desborda a 0 y la compra saldría gratis.
+func TestBuyFromOffer_RejectsTotalOverflow(t *testing.T) {
+	c, l := newEnv(t)
+	if err := c.CreateOffer(ctxAs(l, sellerMSP), "o1", "seller1", "eolic", "EUR", 10, 1<<62, ""); err != nil {
+		t.Fatalf("CreateOffer: %v", err)
+	}
+	err := c.BuyFromOffer(ctxAs(l, buyerMSP), "o1", "buyer1", 4)
+	if !errContains(err, "total overflow") {
+		t.Fatalf("expected total overflow, got %v", err)
+	}
+	if bal, _ := c.GetBalance(ctxAs(l, buyerMSP), "buyer1"); bal != 100000 {
+		t.Fatalf("buyer balance changed: %d", bal)
+	}
+}
+
+// Un vendedor con el saldo casi en el máximo no puede recibir un pago que lo desborde.
+func TestBuyFromOffer_RejectsSellerBalanceOverflow(t *testing.T) {
+	c, l := newEnv(t)
+	if err := c.RegisterAccount(ctxAs(l, sellerMSP), "richseller", "seller", math.MaxInt64-10); err != nil {
+		t.Fatalf("seed richseller: %v", err)
+	}
+	if err := c.CreateOffer(ctxAs(l, sellerMSP), "o1", "richseller", "eolic", "EUR", 10, 50, ""); err != nil {
+		t.Fatalf("CreateOffer: %v", err)
+	}
+	err := c.BuyFromOffer(ctxAs(l, buyerMSP), "o1", "buyer1", 1)
+	if !errContains(err, "seller balance overflow") {
+		t.Fatalf("expected seller balance overflow, got %v", err)
+	}
+	if bal, _ := c.GetBalance(ctxAs(l, sellerMSP), "richseller"); bal != math.MaxInt64-10 {
+		t.Fatalf("seller balance changed: %d", bal)
 	}
 }
 
