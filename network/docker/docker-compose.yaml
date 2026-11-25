@@ -31,8 +31,10 @@ services:
       fabric_net:
         aliases: [orderer1.etsi.com]
     restart: unless-stopped
+    # Comprobación de salud con el servicio de operaciones (/healthz, sin TLS y solo en localhost
+    # dentro del contenedor). Abrir una conexión TCP al puerto TLS dejaba un error de handshake en los logs.
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/7050"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -65,7 +67,7 @@ services:
         aliases: [orderer2.etsi.com]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8050"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -99,7 +101,7 @@ services:
         aliases: [orderer3.etsi.com]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9050"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -181,7 +183,7 @@ services:
         aliases: [peer0.buyer.etsi.com]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/7051"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -220,7 +222,7 @@ services:
         aliases: [peer0.seller.etsi.com]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8051"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3
@@ -259,7 +261,7 @@ services:
         aliases: [peer0.client.etsi.com]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9051"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9443 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 60s
       timeout: 5s
       retries: 3

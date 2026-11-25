@@ -634,7 +634,10 @@ chaincode:
     # proxy that does not support keep-alive, this parameter will maintain connection
     # between peer and chaincode.
     # A value <= 0 turns keepalive off
-    keepalive: 0
+    # 30 s: el shim hace ping cada 60 s y el peer no admite pings más seguidos; si el
+    # peer no envía nada, tras un rato inactivo corta la conexión (too_many_pings) y el
+    # contenedor del chaincode se cae. Con un mensaje del peer cada 30 s no ocurre.
+    keepalive: 30
 
     # enabled system chaincodes
     system:
