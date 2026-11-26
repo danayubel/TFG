@@ -6,7 +6,7 @@ web en un único equipo, y repetir las pruebas descritas en la memoria.
 
 ## 1. Requisitos
 
-- Ubuntu 22.04 o 24.04 (equipo físico o máquina virtual). Mínimo 2 núcleos y 4 GB de RAM;
+- Ubuntu 20.04 o posterior (equipo físico o máquina virtual; probado en 20.04). Mínimo 2 núcleos y 4 GB de RAM;
   recomendado 4 núcleos y 8 GB. Unos 15 GB libres en disco.
 - Docker Engine 20.10 o superior con el plugin `docker compose` (versión 2). La guía oficial es
   <https://docs.docker.com/engine/install/ubuntu/>. Después hay que añadir el usuario al grupo

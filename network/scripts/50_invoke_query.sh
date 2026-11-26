@@ -100,22 +100,25 @@ OFFER_PRICE=${OFFER_PRICE:-125}
 BUY_AMOUNT=${BUY_AMOUNT:-50}
 OFFER_ID="offerEUR_$(date +%s)"
 
+# Si la cuenta ya existe (segunda ejecución), se reutiliza en lugar de mostrar el error.
+existed(){ if grep -q "exists" /tmp/_reg.err; then say "La cuenta $1 ya existía; se reutiliza"; else cat /tmp/_reg.err >&2; fi; }
+
 say "Registro de cuentas ($SELLER_ACC, $BUYER_ACC)"
 invoke seller peer chaincode invoke -o orderer1.etsi.com:7050 --ordererTLSHostnameOverride orderer1.etsi.com --tls --cafile "$ORDERER_CA" \
   -C "$CHANNEL" -n "$CC_NAME" \
   --peerAddresses peer0.buyer.etsi.com:7051 --tlsRootCertFiles $ORGS/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt \
   --peerAddresses peer0.seller.etsi.com:8051 --tlsRootCertFiles $ORGS/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt \
   --peerAddresses peer0.client.etsi.com:9051 --tlsRootCertFiles $ORGS/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt \
-  -c "{\"function\":\"Contract:RegisterAccount\",\"Args\":[\"$SELLER_ACC\",\"seller\",\"0\"]}" --waitForEvent || true
+  -c "{\"function\":\"Contract:RegisterAccount\",\"Args\":[\"$SELLER_ACC\",\"seller\",\"0\"]}" --waitForEvent 2>/tmp/_reg.err || existed "$SELLER_ACC"
 invoke buyer peer chaincode invoke -o orderer1.etsi.com:7050 --ordererTLSHostnameOverride orderer1.etsi.com --tls --cafile "$ORDERER_CA" \
   -C "$CHANNEL" -n "$CC_NAME" \
   --peerAddresses peer0.buyer.etsi.com:7051 --tlsRootCertFiles $ORGS/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt \
   --peerAddresses peer0.seller.etsi.com:8051 --tlsRootCertFiles $ORGS/peerOrganizations/seller.etsi.com/peers/peer0.seller.etsi.com/tls/ca.crt \
   --peerAddresses peer0.client.etsi.com:9051 --tlsRootCertFiles $ORGS/peerOrganizations/client.etsi.com/peers/peer0.client.etsi.com/tls/ca.crt \
-  -c "{\"function\":\"Contract:RegisterAccount\",\"Args\":[\"$BUYER_ACC\",\"buyer\",\"200000\"]}" --waitForEvent || true
+  -c "{\"function\":\"Contract:RegisterAccount\",\"Args\":[\"$BUYER_ACC\",\"buyer\",\"200000\"]}" --waitForEvent 2>/tmp/_reg.err || existed "$BUYER_ACC"
 ok "Cuentas registradas"
 
-say "Crear oferta $OFFER_ID ($OFFER_KWH kWh @$OFFER_PRICE $OFFER_CURR/$OFFER_TECH)"
+say "Crear oferta $OFFER_ID ($OFFER_KWH kWh de $OFFER_TECH a $OFFER_PRICE céntimos/kWh, $OFFER_CURR)"
 invoke seller peer chaincode invoke -o orderer1.etsi.com:7050 --ordererTLSHostnameOverride orderer1.etsi.com --tls --cafile "$ORDERER_CA" \
   -C "$CHANNEL" -n "$CC_NAME" \
   --peerAddresses peer0.buyer.etsi.com:7051 --tlsRootCertFiles $ORGS/peerOrganizations/buyer.etsi.com/peers/peer0.buyer.etsi.com/tls/ca.crt \
