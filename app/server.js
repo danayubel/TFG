@@ -272,6 +272,15 @@ async function roleOfAccount(id){
 }
 
 // Identificadores: letras, números, guion, guion bajo y punto (máximo 64)
+// Código HTTP de un error: si el chaincode ha rechazado la operación por sus propias reglas
+// (lo dicen los peers con status=500 o devuelve "... not found"), es un error de la petición
+// (422, o 404 si el elemento no existe); el resto (red caída, fallo interno) es un 500.
+function errStatus(e) {
+  const msg = String(e);
+  const chaincode = /status=500, message=/.test(msg);
+  if (/ not found\b/.test(msg) && (chaincode || !/No valid responses|failed|timeout|UNAVAILABLE/i.test(msg))) return 404;
+  return chaincode ? 422 : 500;
+}
 const validId = (s) => typeof s === 'string' && /^[\p{L}\p{N}_.-]{1,64}$/u.test(s);
 const badIds = (obj) => Object.entries(obj).filter(([, v]) => !validId(v)).map(([k]) => k);
 // Cantidades e importes: enteros. Un número JSON por encima de 2^53 llega redondeado, así que se rechaza
@@ -281,14 +290,14 @@ const numError = (res, bad) => res.status(400).json({ error: 'debe ser un númer
 
 // API
 app.get('/api/metadata', async (req,res)=>{
-  try { const meta = await evaluate('client', 'org.hyperledger.fabric:GetMetadata'); res.json(meta); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const meta = await evaluate('client', 'org.hyperledger.fabric:GetMetadata'); res.json(meta); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/balance/:id', async (req,res)=>{
-  try { const bal = await evaluate('buyer', 'Contract:GetBalance', req.params.id); res.json(bal); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const bal = await evaluate('buyer', 'Contract:GetBalance', req.params.id); res.json(bal); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 // Cuentas conocidas por la app (no consulta el ledger)
 app.get('/api/accounts', async (req,res)=>{
-  try { seedDefaults(); res.json(Array.from(KNOWN_ACCOUNTS.values())); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { seedDefaults(); res.json(Array.from(KNOWN_ACCOUNTS.values())); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.post('/api/account', async (req,res)=>{
   const {id, role, balanceCents} = req.body;
@@ -298,7 +307,7 @@ app.post('/api/account', async (req,res)=>{
   try { const out = await submit(role||'client', 'Contract:RegisterAccount', id, role, String(balanceCents||0)); addKnownAccount(id, role); res.json(out); } catch(e){
     // Si ya existía, se añade igualmente al registro para que la interfaz la muestre
     if(String(e).toLowerCase().includes('exists')){ addKnownAccount(id, role); return res.json({ ok:true, note:'already existed' }); }
-    res.status(500).json({error:String(e)});
+    res.status(errStatus(e)).json({error:String(e)});
   }
 });
 // Borrado de cuenta (admite /api/account/:id y /api/account?id=)
@@ -313,12 +322,12 @@ app.delete('/api/account/:id?', async (req,res)=>{
       const submitRole = await roleOfAccount(id);
       try { await submit(submitRole,'Contract:DeleteAccount', id); onChain = true; }
       catch(e){
-        if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) });
+        if(!String(e).toLowerCase().includes('not found')) return res.status(errStatus(e)).json({ error:String(e) });
       }
     }
     KNOWN_ACCOUNTS.delete(id);
     res.json({ ok:true, onChain });
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.post('/api/offer', async (req,res)=>{
   // Se aceptan los dos nombres de campo que usa la interfaz
@@ -334,7 +343,7 @@ app.post('/api/offer', async (req,res)=>{
   const sellerRole = await roleOfAccount(sellerId);
   // Firma la organización del rol de la cuenta vendedora
   const submitRole = sellerRole === 'seller' ? 'seller' : (sellerRole === 'client' ? 'client' : 'seller');
-  try { const out = await submit(submitRole, 'Contract:CreateOffer', offerId, sellerId, energyType, currency, String(kWh), String(priceCents), String(sourceRef)); addKnownAccount(sellerId, sellerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const out = await submit(submitRole, 'Contract:CreateOffer', offerId, sellerId, energyType, currency, String(kWh), String(priceCents), String(sourceRef)); addKnownAccount(sellerId, sellerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.post('/api/buy', async (req,res)=>{
   const offerId = req.body.offerId || req.body.id;
@@ -344,16 +353,16 @@ app.post('/api/buy', async (req,res)=>{
   if (badNums({ kWh }).length) return numError(res, ['kWh']);
   const buyerRole = await roleOfAccount(buyerId);
   const submitRole = buyerRole === 'buyer' ? 'buyer' : (buyerRole === 'client' ? 'client' : 'buyer');
-  try { const out = await submit(submitRole, 'Contract:BuyFromOffer', offerId, buyerId, String(kWh)); addKnownAccount(buyerId, buyerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const out = await submit(submitRole, 'Contract:BuyFromOffer', offerId, buyerId, String(kWh)); addKnownAccount(buyerId, buyerRole); res.json({ ...out, submitRole }); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/offer/:id', async (req,res)=>{
-  try { const o = await evaluate('client', 'Contract:ReadOffer', req.params.id); res.json(o); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const o = await evaluate('client', 'Contract:ReadOffer', req.params.id); res.json(o); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/offers/open', async (req,res)=>{
-  try { const o = await evaluate('client', 'Contract:ListOpenOffers'); res.json(o); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const o = await evaluate('client', 'Contract:ListOpenOffers'); res.json(o); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/offers/history/:id', async (req,res)=>{
-  try { const o = await evaluate('client', 'Contract:GetOfferHistory', req.params.id); res.json(o); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const o = await evaluate('client', 'Contract:GetOfferHistory', req.params.id); res.json(o); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 
 // Demandas (cuentas buyer o client)
@@ -373,10 +382,10 @@ app.post('/api/demand', async (req,res)=>{
     addKnownAccount(requesterId, requesterRole);
     const auto = await autoFulfillDemand({ demandId, requesterId, requesterRole, energyType, currency, kWh, maxPriceCents });
     res.json({ created: out, auto, submitRole });
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/demand/:id', async (req,res)=>{
-  try { const d = await evaluate('client', 'Contract:ReadDemand', req.params.id); res.json(d); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const d = await evaluate('client', 'Contract:ReadDemand', req.params.id); res.json(d); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.post('/api/demand/cancel', async (req,res)=>{
   const { demandId } = req.body;
@@ -386,10 +395,10 @@ app.post('/api/demand/cancel', async (req,res)=>{
     try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester && await roleOfAccount(d.requester)==='client') submitRole = 'client'; } catch{ /* se usa buyer */ }
     const out = await submit(submitRole, 'Contract:CancelDemand', demandId);
     res.json(out);
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/demands/open', async (req,res)=>{
-  try { const list = await evaluate('client', 'Contract:ListOpenDemands'); res.json(list); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const list = await evaluate('client', 'Contract:ListOpenDemands'); res.json(list); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 
 // Emparejamiento y trades
@@ -402,16 +411,16 @@ app.post('/api/match', async (req,res)=>{
     try { const d = await evaluate('client','Contract:ReadDemand', demandId); if(d && d.requester){ submitRole = await roleOfAccount(d.requester)==='client' ? 'client' : 'buyer'; } } catch{ /* se usa buyer */ }
     const out = await submit(submitRole, 'Contract:MatchOfferDemand', tradeId, offerId, demandId, String(kWh));
     res.json({ ...out, submitRole });
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/trade/:id', async (req,res)=>{
-  try { const t = await evaluate('client', 'Contract:ReadTrade', req.params.id); res.json(t); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const t = await evaluate('client', 'Contract:ReadTrade', req.params.id); res.json(t); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/trades/byAccount/:id', async (req,res)=>{
-  try { const list = await evaluate('client', 'Contract:ListTradesByAccount', req.params.id); res.json(list); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const list = await evaluate('client', 'Contract:ListTradesByAccount', req.params.id); res.json(list); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/trades/history/:id', async (req,res)=>{
-  try { const list = await evaluate('client', 'Contract:GetTradeHistory', req.params.id); res.json(list); } catch(e){ res.status(500).json({error:String(e)}); }
+  try { const list = await evaluate('client', 'Contract:GetTradeHistory', req.params.id); res.json(list); } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 // Borrado de oferta (si el chaincode desplegado tiene DeleteOffer)
 app.delete('/api/offer/:id', async (req,res)=>{
@@ -424,12 +433,12 @@ app.delete('/api/offer/:id', async (req,res)=>{
       let submitRole = 'seller';
       try { const offer = await evaluate('client','Contract:ReadOffer', id); if(offer && offer.seller){ submitRole = await roleOfAccount(offer.seller)==='client'?'client':'seller'; } } catch{ /* se usa seller */ }
       try { await submit(submitRole,'Contract:DeleteOffer', id); }
-      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
+      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(errStatus(e)).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
     } else {
       return res.json({ ok:false, onChain:false, supported:false, message:'DeleteOffer not supported' });
     }
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 // Borrado de demanda (si el chaincode desplegado tiene DeleteDemand)
 app.delete('/api/demand/:id', async (req,res)=>{
@@ -441,19 +450,19 @@ app.delete('/api/demand/:id', async (req,res)=>{
       let submitRole = 'buyer';
       try { const d = await evaluate('client','Contract:ReadDemand', id); if(d && d.requester){ const r=await roleOfAccount(d.requester); submitRole = r==='client'?'client':'buyer'; } } catch{ /* se usa buyer */ }
       try { await submit(submitRole,'Contract:DeleteDemand', id); }
-      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(500).json({ error:String(e) }); }
+      catch(e){ if(!String(e).toLowerCase().includes('not found')) return res.status(errStatus(e)).json({ error:String(e) }); }
       return res.json({ ok:true, onChain:true, supported:true, submitRole });
     } else {
       return res.json({ ok:false, onChain:false, supported:false, message:'DeleteDemand not supported' });
     }
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 app.get('/api/capabilities', async (req,res)=>{
   try {
     const deleteOffer = await supportsFcn('Contract:DeleteOffer');
     const deleteDemand = await supportsFcn('Contract:DeleteDemand');
     res.json({ deleteOffer, deleteDemand });
-  } catch(e){ res.status(500).json({error:String(e)}); }
+  } catch(e){ res.status(errStatus(e)).json({error:String(e)}); }
 });
 // Rutas /api que no existen
 app.all('/api/*', (req, res) => res.status(404).json({ error: 'ruta no encontrada' }));
